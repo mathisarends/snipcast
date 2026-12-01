@@ -1,6 +1,6 @@
 # Docker
 
-Docker kann den Dienst und den Import übernehmen. Lege zuerst `snipcast.toml` aus der Beispieldatei an. Compose bindet den Port standardmäßig an Loopback und speichert den Zustand im lokalen Verzeichnis `.snipcast/`. Der Container läuft mit UID und GID 1000. Unter Linux kannst du `SNIPCAST_UID` und `SNIPCAST_GID` auf die Werte deines Benutzers setzen.
+Use Docker Compose to run the Sonos service and import feeds. First copy `snipcast.example.toml` to `snipcast.toml`. Compose binds the port to the loopback address by default and stores the catalog and credentials in the local `.snipcast/` directory. The container runs with UID and GID 1000. On Linux, you can set `SNIPCAST_UID` and `SNIPCAST_GID` to match your user.
 
 ```sh
 mkdir .snipcast
@@ -9,4 +9,6 @@ docker compose run --rm snipcast sync --rss-only
 docker compose up -d
 ```
 
-Für deine persönliche Bibliothek führst du die Browseranmeldung auf dem Host aus. Setze dazu vor `uv run snipcast login` die Umgebungsvariable `SNIPCAST_DATA_DIR` auf den absoluten Pfad zu `.snipcast` im Projekt. Danach kann der Container mit `docker compose run --rm snipcast sync` dieselben Zugangsdaten verwenden. Für einen direkten LAN-Port setze `SNIPCAST_BIND` auf die LAN-Adresse des Rechners. Die Raumerkennung per SSDP funktioniert am einfachsten mit der CLI auf dem Host.
+To import your personal library, sign in on the host. Set `SNIPCAST_DATA_DIR` to the absolute path of the project's `.snipcast` directory, then run `uv run snipcast login`. The container can now use those credentials when you run `docker compose run --rm snipcast sync`.
+
+To expose the port on your local network, set `SNIPCAST_BIND` to the host's LAN address. For room discovery over SSDP, the simplest option is to run the CLI on the host.
