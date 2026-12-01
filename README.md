@@ -71,6 +71,8 @@ Für deine persönliche Bibliothek führst du die Browseranmeldung auf dem Host 
 
 ## Entwicklung
 
+Die drei Sonos-Endpunkte sind als gemeinsames Feature in FastAPI Canon registriert. Beim Start prüft Canon ihre HTTP-Verträge. Manifest und Wiedergabeberichte verwenden Pydantic-Modelle für JSON. Der SMAPI-Endpunkt liefert SOAP-Antworten und SOAP-Faults als XML. [FastAPI Canon](https://github.com/mathisarends/fastapi-canon)
+
 ```sh
 uv run pytest -q
 uv run ty check

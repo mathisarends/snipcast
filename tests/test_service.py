@@ -4,6 +4,7 @@ from xml.etree import ElementTree as ET
 import httpx
 import httpx2
 import pytest
+from fastapi_canon import check_app
 from mcp.server.fastmcp import FastMCP
 from mcp.shared.memory import create_connected_server_and_client_session
 from sonosify import SpeakerClient
@@ -16,6 +17,18 @@ from snipcast.server import create_app
 from snipcast.smapi import SOAP, SONOS
 from snipcast.snipd import Snipd
 from snipcast.sync import snipd_snapshot
+
+
+def test_sonos_http_contract(tmp_path: Path):
+    app = create_app(Config(data_dir=tmp_path))
+    assert not check_app(app).has_errors
+    paths = app.openapi()["paths"]
+    soap = paths["/smapi"]["post"]
+    assert "text/xml" in soap["requestBody"]["content"]
+    for status in ("200", "500"):
+        assert set(soap["responses"][status]["content"]) == {"text/xml"}
+    reporting = paths["/v2.3/report/timePlayed"]["post"]
+    assert "application/json" in reporting["responses"]["200"]["content"]
 
 
 async def call(client: httpx.AsyncClient, method: str, **fields: str) -> ET.Element:
@@ -142,6 +155,12 @@ async def test_mcp_to_sonos_browse_playback_and_resume(tmp_path: Path):
                 },
             )
             assert response.status_code == 200
+            assert response.json() == {
+                "reports": {
+                    "periodicIntervalMillis": 60000,
+                    "sendPlaybackActions": True,
+                }
+            }
         resumed = await call(client, "getMediaURI", id="ep:pilot")
         assert resumed.findtext(".//{*}offsetMillis") == "12000"
         metadata = await call(client, "getMediaMetadata", id="ep:pilot")
@@ -195,4 +214,5 @@ async def test_invalid_requests_return_soap_faults(tmp_path, body, method):
             "/smapi", content=body, headers={"SOAPAction": f"{SONOS}#{method}"}
         )
     assert response.status_code == 500
+    assert response.headers["content-type"] == "text/xml; charset=utf-8"
     assert ET.fromstring(response.content).find(f".//{{{SOAP}}}Fault") is not None
