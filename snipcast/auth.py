@@ -2,6 +2,7 @@ import asyncio
 import os
 import sys
 import tempfile
+import time
 import webbrowser
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -12,11 +13,20 @@ import httpx
 from mcp import ClientSession
 from mcp.client.auth import OAuthClientProvider
 from mcp.client.streamable_http import streamable_http_client
-from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata, OAuthToken
+from mcp.shared.auth import (
+    OAuthClientInformationFull,
+    OAuthClientMetadata,
+    OAuthMetadata,
+    OAuthToken,
+)
 from pydantic import AnyUrl, BaseModel
 
 ENDPOINT = "https://mcp.snipd.com/mcp"
 CALLBACK = "http://127.0.0.1:48917/callback"
+
+
+class StoredToken(OAuthToken):
+    expires_at: float | None = None
 
 
 class Credentials:
@@ -31,20 +41,38 @@ class Credentials:
 
     def _save(self, filename: str, model: BaseModel) -> None:
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=self.directory, delete=False) as file:
-            path = Path(file.name)
-            try:
+        fd, name = tempfile.mkstemp(dir=self.directory)
+        path = Path(name)
+        try:
+            with os.fdopen(fd, "wb") as file:
                 file.write(model.model_dump_json().encode())
-                file.close()
-                os.replace(path, self.directory / filename)
-            finally:
-                path.unlink(missing_ok=True)
+            os.replace(path, self.directory / filename)
+        finally:
+            path.unlink(missing_ok=True)
 
-    async def get_tokens(self) -> OAuthToken | None:
-        return self._read("tokens.json", OAuthToken)
+    async def get_tokens(self) -> StoredToken | None:
+        return self._read("tokens.json", StoredToken)
 
     async def set_tokens(self, tokens: OAuthToken) -> None:
-        self._save("tokens.json", tokens)
+        expiry = (
+            time.time() + tokens.expires_in if tokens.expires_in is not None else None
+        )
+        self._save("tokens.json", StoredToken(**tokens.model_dump(), expires_at=expiry))
+
+    def restore_metadata(
+        self, provider: OAuthClientProvider, token: StoredToken
+    ) -> None:
+        # A fresh SDK provider has neither the previous expiry nor Snipd's distinct
+        # token endpoint. Restore both before its first authenticated request.
+        metadata = self._read("issuer.json", OAuthMetadata)
+        if metadata:
+            provider.context.oauth_metadata = metadata
+            provider.context.auth_server_url = str(metadata.issuer)
+            provider.context.token_expiry_time = token.expires_at
+
+    def save_metadata(self, provider: OAuthClientProvider) -> None:
+        if provider.context.oauth_metadata:
+            self._save("issuer.json", provider.context.oauth_metadata)
 
     async def get_client_info(self) -> OAuthClientInformationFull | None:
         return self._read("client.json", OAuthClientInformationFull)
@@ -125,7 +153,8 @@ async def session(
     directory: Path, *, interactive: bool = False
 ) -> AsyncGenerator[ClientSession]:
     storage = Credentials(directory)
-    if not interactive and await storage.get_tokens() is None:
+    token = await storage.get_tokens()
+    if not interactive and token is None:
         raise ValueError("Sign in first with 'snipcast login'.")
     login = Login(interactive)
     auth = OAuthClientProvider(
@@ -140,6 +169,8 @@ async def session(
         login.open,
         login.callback,
     )
+    if token:
+        storage.restore_metadata(auth, token)
     try:
         async with (
             httpx.AsyncClient(auth=auth, timeout=30) as http,
@@ -147,6 +178,7 @@ async def session(
             ClientSession(read, write) as client,
         ):
             await client.initialize()
+            storage.save_metadata(auth)
             yield client
     finally:
         await login.close()

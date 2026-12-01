@@ -66,4 +66,9 @@ async def test_token_storage_and_unattended_sync(tmp_path: Path):
     await credentials.set_tokens(OAuthToken(access_token="first"))
     refreshed = OAuthToken(access_token="second", refresh_token="replacement")
     await credentials.set_tokens(refreshed)
-    assert await credentials.get_tokens() == refreshed
+    stored = await credentials.get_tokens()
+    assert (
+        stored
+        and stored.access_token == "second"
+        and stored.refresh_token == "replacement"
+    )
