@@ -1,4 +1,5 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
+from pydantic.alias_generators import to_camel
 
 from ..models import PlayedItem
 
@@ -9,7 +10,9 @@ class ReportingEndpoint(BaseModel):
 
 
 class Manifest(BaseModel):
-    schemaVersion: str = "1.0"
+    model_config = ConfigDict(alias_generator=to_camel, validate_by_name=True)
+
+    schema_version: str = "1.0"
     endpoints: list[ReportingEndpoint]
 
 
@@ -18,8 +21,10 @@ class PlaybackReport(BaseModel):
 
 
 class ReportingPreferences(BaseModel):
-    periodicIntervalMillis: int = 60_000
-    sendPlaybackActions: bool = True
+    model_config = ConfigDict(alias_generator=to_camel, validate_by_name=True)
+
+    periodic_interval_millis: int = 60_000
+    send_playback_actions: bool = True
 
 
 class PlaybackReportResponse(BaseModel):

@@ -106,6 +106,7 @@ async def test_mcp_to_sonos_browse_playback_and_resume(tmp_path: Path):
         transport=transport, base_url="http://bridge"
     ) as client:
         manifest = (await client.get("/manifest")).json()
+        assert manifest["schemaVersion"] == "1.0"
         endpoint = manifest["endpoints"][0]["uri"] + "/timePlayed"
         assert endpoint == "http://bridge/v2.3/report/timePlayed"
         root = await call(client, "getMetadata", id="root", index="1", count="2")
