@@ -1,0 +1,152 @@
+import asyncio
+import os
+import sys
+import tempfile
+import webbrowser
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import httpx
+from mcp import ClientSession
+from mcp.client.auth import OAuthClientProvider
+from mcp.client.streamable_http import streamable_http_client
+from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata, OAuthToken
+from pydantic import AnyUrl, BaseModel
+
+ENDPOINT = "https://mcp.snipd.com/mcp"
+CALLBACK = "http://127.0.0.1:48917/callback"
+
+
+class Credentials:
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+
+    def _read[T: BaseModel](self, filename: str, model: type[T]) -> T | None:
+        try:
+            return model.model_validate_json((self.directory / filename).read_bytes())
+        except FileNotFoundError:
+            return None
+
+    def _save(self, filename: str, model: BaseModel) -> None:
+        self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=self.directory, delete=False) as file:
+            path = Path(file.name)
+            try:
+                file.write(model.model_dump_json().encode())
+                file.close()
+                os.replace(path, self.directory / filename)
+            finally:
+                path.unlink(missing_ok=True)
+
+    async def get_tokens(self) -> OAuthToken | None:
+        return self._read("tokens.json", OAuthToken)
+
+    async def set_tokens(self, tokens: OAuthToken) -> None:
+        self._save("tokens.json", tokens)
+
+    async def get_client_info(self) -> OAuthClientInformationFull | None:
+        return self._read("client.json", OAuthClientInformationFull)
+
+    async def set_client_info(self, client_info: OAuthClientInformationFull) -> None:
+        self._save("client.json", client_info)
+
+
+class Login:
+    def __init__(self, interactive: bool) -> None:
+        self.interactive = interactive
+        self.server: asyncio.Server | None = None
+        self.result: asyncio.Future[tuple[str, str | None]] = (
+            asyncio.get_running_loop().create_future()
+        )
+        self.expected_state = ""
+
+    async def open(self, url: str) -> None:
+        if not self.interactive:
+            raise ValueError("Sign in first with 'snipcast login'.")
+        # Discovery advertises both Snipd scopes. Request only library read access.
+        authorize = httpx.URL(url).copy_set_param("scope", "snipd:read")
+        self.expected_state = authorize.params["state"]
+        self.server = await asyncio.start_server(
+            self._receive, "127.0.0.1", urlsplit(CALLBACK).port
+        )
+        print(
+            f"Sign in to Snipd in your browser:\n{authorize}",
+            file=sys.stderr,
+            flush=True,
+        )
+        await asyncio.to_thread(webbrowser.open, str(authorize))
+
+    async def _receive(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        try:
+            line = (
+                (await asyncio.wait_for(reader.readline(), 5)).decode("ascii").split()
+            )
+            path = urlsplit(line[1]) if len(line) == 3 and line[0] == "GET" else None
+            query = parse_qs(path.query) if path else {}
+            state = query.get("state", [""])[0]
+            accepted = (
+                path is not None
+                and path.path == "/callback"
+                and self.expected_state == state
+                and not self.result.done()
+            )
+            if accepted and ("code" in query or "error" in query):
+                if "error" in query:
+                    self.result.set_exception(ValueError("Snipd sign-in was declined."))
+                else:
+                    self.result.set_result((query["code"][0], state))
+                status, message = "200 OK", "Return to Snipcast to continue."
+            else:
+                status, message = "400 Bad Request", "Invalid sign-in callback."
+            writer.write(
+                f"HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{message}".encode()
+            )
+            await writer.drain()
+        except (ValueError, OSError, TimeoutError):
+            pass
+        finally:
+            writer.close()
+
+    async def callback(self) -> tuple[str, str | None]:
+        return await asyncio.wait_for(self.result, 300)
+
+    async def close(self) -> None:
+        if self.server:
+            self.server.close()
+            await self.server.wait_closed()
+
+
+@asynccontextmanager
+async def session(
+    directory: Path, *, interactive: bool = False
+) -> AsyncGenerator[ClientSession]:
+    storage = Credentials(directory)
+    if not interactive and await storage.get_tokens() is None:
+        raise ValueError("Sign in first with 'snipcast login'.")
+    login = Login(interactive)
+    auth = OAuthClientProvider(
+        ENDPOINT,
+        OAuthClientMetadata(
+            client_name="Snipcast",
+            redirect_uris=[AnyUrl(CALLBACK)],
+            scope="snipd:read",
+            token_endpoint_auth_method="none",
+        ),
+        storage,
+        login.open,
+        login.callback,
+    )
+    try:
+        async with (
+            httpx.AsyncClient(auth=auth, timeout=30) as http,
+            streamable_http_client(ENDPOINT, http_client=http) as (read, write, _),
+            ClientSession(read, write) as client,
+        ):
+            await client.initialize()
+            yield client
+    finally:
+        await login.close()

@@ -10,6 +10,7 @@ class Show(BaseModel):
     id: Identifier
     title: str
     feed_url: AnyHttpUrl | None = None
+    image: AnyHttpUrl | None = None
 
 
 class Audio(BaseModel):
