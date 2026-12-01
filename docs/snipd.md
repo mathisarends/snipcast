@@ -1,13 +1,19 @@
-# Snipd verbinden
+# Connect your Snipd account
 
-1. Kopiere `snipcast.example.toml` nach `snipcast.toml`. Für die automatische Feed-Suche kannst du `discover_feeds = true` setzen. Dabei sendet Snipcast Podcast-Titel an den öffentlichen Apple-Katalog.
-2. Führe `uv run snipcast login` aus. Die Freigabe mit Leserechten erfolgt bei Snipd im Browser. Der lokale Rückruf verwendet `127.0.0.1:48917`.
-3. Führe `uv run snipcast sync` aus. `uv run snipcast browse queue`, `browse favorites` und `browse shows` zeigen die importierte Bibliothek.
+1. Copy `snipcast.example.toml` to `snipcast.toml`. To find feeds automatically, set `discover_feeds = true`. This sends podcast titles to Apple's public podcast catalog.
+2. Run `uv run snipcast login` and grant read access in your browser. The sign-in callback uses `127.0.0.1:48917`.
+3. Run `uv run snipcast sync` to import your library. Use `uv run snipcast browse queue`, `uv run snipcast browse favorites` or `uv run snipcast browse shows` to explore it.
 
-Alle Einstellungen lassen sich auch mit dem Präfix `SNIPCAST_` setzen, etwa `SNIPCAST_REFRESH_MINUTES=0`. Werte aus der gewählten TOML-Datei haben Vorrang.
+You can also set any option through an environment variable with the `SNIPCAST_` prefix, such as `SNIPCAST_REFRESH_MINUTES=0`. Values in the selected TOML file take precedence.
 
-Snipcast importiert die vollständige Warteschlange und alle Favoriten. Bei abonnierten Podcasts bestimmt `episodes_per_show` die Zahl der Folgen pro Sendung. Der Dienst aktualisiert die Bibliothek beim Start und anschließend standardmäßig alle 30 Minuten. `sync` stößt jederzeit eine Aktualisierung an. Ein unterbrochener Import lässt den letzten vollständigen Katalog verfügbar. Der eigenständige RSS-Import lässt sich mit `sync --rss-only` wiederholen.
+Snipcast imports your entire queue and all your favorites. For podcasts you follow, `episodes_per_show` sets how many episodes to import per show. The service refreshes your library at startup and every 30 minutes by default. Run `uv run snipcast sync` to refresh it at any time. If an import is interrupted, the last complete catalog stays available. To refresh only the configured RSS feeds, run `uv run snipcast sync --rss-only`.
 
-**Wenn Audio fehlt.** Der Import meldet den Podcast-Namen und die Snipd-Show-ID. Trage unter `[feeds]` die Show-ID als Schlüssel und den RSS-Link als Wert ein und synchronisiere erneut. Eine explizite Zuordnung hat Vorrang. Snipcast vergleicht die RSS-GUID oder den Episodentitel im Feed der Sendung. Bei mehreren gleichnamigen Folgen kann das Veröffentlichungsdatum den Treffer eindeutig machen. Folgen ohne eindeutigen Audiotreffer bleiben sichtbar. Ein privater Feed funktioniert, wenn der Lautsprecher die enthaltene Audio-URL selbst abrufen kann. [Snipd-Werkzeuge](https://www.snipd.app/mcp)
+## If an episode is missing audio
 
-**Hörfortschritt.** Beim ersten Start einer Folge verwendet Snipcast den von Snipd gelieferten Wiedereinstiegspunkt, sofern vorhanden. Danach haben die über den nativen Sonos-Dienst gemeldeten Positionen Vorrang und bleiben in SQLite erhalten. Bei einer vollständig gehörten Folge beginnt die nächste Wiedergabe am Anfang. Der direkte CLI-Player kann an einer gespeicherten Position einsteigen oder mit `--from-start` neu beginnen. Neue Positionsmeldungen kommen über den nativen Dienst. Snipd bietet derzeit keine dokumentierte MCP-Schreiboperation für den Hörfortschritt. [Sonos-Wiedereinstieg](https://docs.sonos.com/docs/save-resume-playback) · [Snipd MCP](https://www.snipd.app/mcp)
+The import prints the show name and Snipd show ID. Under `[feeds]`, add the show ID as the key and the RSS feed URL as its value, then sync again. This mapping takes precedence over feed discovery. Snipcast matches each episode by its RSS GUID or title. If several episodes share a title, the release date can help identify the right one. Episodes without a unique audio match still appear in the library. Private feeds work if the speaker can fetch the audio URL directly. [Snipd tools](https://www.snipd.app/mcp)
+
+## Playback progress
+
+The first time you play an episode, Snipcast uses the position from Snipd if one is available. The Sonos service then reports your progress, and Snipcast saves it locally in SQLite. The next time you play a finished episode, it starts at the beginning.
+
+The CLI can resume from a saved position or start over with `--from-start`. New progress reports come from playback through the Sonos service. Snipd's documented MCP tools provide read access to progress. [Sonos playback progress](https://docs.sonos.com/docs/save-resume-playback) · [Snipd MCP](https://www.snipd.app/mcp)

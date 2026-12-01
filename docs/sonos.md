@@ -1,20 +1,22 @@
-# Als Dienst in der Sonos-App
+# Set up Snipcast in the Sonos app
 
-Starte den Adapter auf einem Rechner, den die Sonos-App und der Lautsprecher erreichen. Für einen HTTPS-Reverse-Proxy auf demselben Rechner genügt `uv run snipcast serve` auf `127.0.0.1:8765`. Für einen direkten LAN-Test bindest du ihn mit `--host` an die LAN-Adresse. Setze `public_url` auf die von App und Player erreichbare Basisadresse. Der anonyme Sonos-Endpunkt gibt allen Clients mit Netzwerkzugang Zugriff auf diese persönliche Bibliothek. Beschränke ihn auf dein Heimnetz.
+Run Snipcast on a computer that both the Sonos app and your speaker can reach. If your HTTPS reverse proxy runs on the same computer, start the service with `uv run snipcast serve`. It listens on `127.0.0.1:8765`. For a direct LAN test, use `--host` to bind it to the computer's LAN address. Set `public_url` to the base URL the app and speaker can reach. Keep the service on your home network. Anyone who can reach its anonymous endpoint can access your library.
 
-Lege im Sonos Developer Portal eine **Content Integration (Sandbox)** an. Trage für `BASE` deine für die Geräte erreichbare HTTPS-Adresse mit gültigem Zertifikat ein.
+In the Sonos Developer Portal, create a **Content Integration (Sandbox)**. Replace `BASE` below with the HTTPS base URL reachable from your devices. It needs a valid certificate.
 
-| Feld | Wert |
+| Field | Value |
 | --- | --- |
 | Service Name | Snipcast |
 | SMAPI Endpoint | `BASE/smapi` |
 | Authentication Method | Anonymous |
-| Polling Interval | 60 Sekunden |
+| Polling Interval | 60 seconds |
 | Reporting Endpoint | `BASE/v2.3/report` |
-| Manifest URI, falls abgefragt | `BASE/manifest` |
-| Brand Assets | [Dienstsymbol 40 px](../brand/service-40.svg) · [Dienstsymbol 400 px](../brand/service-400.svg) · [Wortlogo](../brand/wordmark.svg) · [Badge](../brand/badge.svg) |
-| Service Description / Promo | „Deine Snipd-Podcasts auf Sonos.“ / „Warteschlange und Favoriten im eigenen Heimnetz hören.“ |
+| Manifest URI, if requested | `BASE/manifest` |
+| Brand Assets | [40 px service icon](../brand/service-40.svg) · [400 px service icon](../brand/service-400.svg) · [Wordmark](../brand/wordmark.svg) · [Badge](../brand/badge.svg) |
+| Service Description / Promo | “Your Snipd podcasts on Sonos.” / “Listen to your queue and favorites on your home network.” |
 
-Ergänze die allgemeinen Pflichtfelder und deine Sonos-ID unter **Service Deployment Settings**. Speichere und sende die Konfiguration. Aktiviere die Wiedergabeberichte für Updates während der Wiedergabe und am Ende eines Titels. Anschließend lässt sich Snipcast auf dem freigeschalteten System als Inhaltsdienst hinzufügen. Das ist eine private Entwicklungsintegration. Die Veröffentlichung im Sonos-Katalog erfordert die separate Freigabe durch Sonos. [Sandbox einrichten](https://docs.sonos.com/docs/test-your-service) · [Wiedergabeberichte](https://docs.sonos.com/docs/add-reporting)
+Fill in the other required fields and enter your Sonos ID under **Service Deployment Settings**. Save and submit the configuration. Enable playback reporting for updates during playback and at the end of each track. You can then add Snipcast as a content service on the Sonos system you authorized. Publishing this private integration in the Sonos catalog requires separate approval from Sonos. [Set up a sandbox](https://docs.sonos.com/docs/test-your-service) · [Playback reporting](https://docs.sonos.com/docs/add-reporting)
 
-Manche ältere Systeme bieten `http://LAUTSPRECHER-IP:1400/customsd.htm` für einen lokalen Entwicklungsdienst an. Liefert der Lautsprecher dort HTTP 403, nutze die Sandbox. Die direkte CLI-Wiedergabe funktioniert auch vor der Registrierung. Mit `uv run snipcast play "ep:DEINE-ID" --ip LAUTSPRECHER-IP` erreichst du einen einzelnen Lautsprecher oder den Koordinator einer Gruppe. [sonosify](https://github.com/mathisarends/sonosify)
+Some older systems offer `http://SPEAKER-IP:1400/customsd.htm` for registering a local development service. If the speaker returns HTTP 403, use the sandbox.
+
+You can play an episode from the CLI before you register the service. Run `uv run snipcast play "ep:YOUR-ID" --ip SPEAKER-IP` with the IP address of a standalone speaker or a group coordinator. [sonosify](https://github.com/mathisarends/sonosify)

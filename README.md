@@ -1,14 +1,14 @@
 # Snipcast
 
-Höre deine Snipd-Warteschlange und deine Favoriten auf Sonos. In der Sonos-App kannst du abonnierte Podcasts durchstöbern und eine Folge an der gespeicherten Stelle fortsetzen. Vom Terminal aus spielst du sie direkt in einem Raum ab.
+Play your Snipd queue and favorites on Sonos. Browse the podcasts you follow in the Sonos app and pick up an episode where you left off. From the terminal, you can send an episode straight to a room.
 
 <p align="center">
-  <img src="docs/snipcast-browse.png" width="590" alt="Die Ausgabe von snipcast browse feeds zeigt Security Now (Audio) mit der ID feed:security-now.">
+  <img src="docs/snipcast-browse.png" width="590" alt="The snipcast browse feeds command lists Security Now (Audio) with the ID feed:security-now.">
 </p>
 
-## Erste Folge abspielen
+## Play your first episode
 
-Öffne das Projektverzeichnis auf einem Rechner im selben Netz wie dein Lautsprecher. Du brauchst Python ab 3.13 und [uv](https://docs.astral.sh/uv/). Mit dem Beispielfeed *Security Now* kannst du die Wiedergabe ohne Snipd-Konto ausprobieren.
+Open the project directory on a computer on the same network as your speaker. You'll need Python 3.13 or later and uv. Try the *Security Now* example feed without a Snipd account. [Install uv](https://docs.astral.sh/uv/)
 
 ```sh
 uv sync --locked
@@ -17,23 +17,23 @@ uv run snipcast browse feed:security-now
 uv run snipcast speakers
 ```
 
-Kopiere eine vollständige `ep:…`-ID aus der Folgenliste und den Raumnamen aus der Lautsprecherliste in den Wiedergabebefehl.
+Copy a full `ep:…` ID from the episode list and a room name from the speaker list. Use both in the playback command.
 
 ```sh
-uv run snipcast play "ep:DEINE-ID" --room "Wohnzimmer"
+uv run snipcast play "ep:YOUR-ID" --room "Living Room"
 ```
 
-## Eigene Bibliothek nutzen
+## Use your Snipd library
 
-Kopiere `snipcast.example.toml` nach `snipcast.toml`. Melde dich mit `uv run snipcast login` im Browser bei Snipd an und importiere deine Bibliothek mit `uv run snipcast sync`.
+Copy `snipcast.example.toml` to `snipcast.toml`. Run `uv run snipcast login` to sign in through your browser, then `uv run snipcast sync` to import your library.
 
-| Aktion | Befehl |
+| Action | Command |
 | --- | --- |
-| Warteschlange öffnen | `uv run snipcast browse queue` |
-| Favoriten anzeigen | `uv run snipcast browse favorites` |
-| Abonnierte Podcasts anzeigen | `uv run snipcast browse shows` |
-| Folge von vorn starten | `uv run snipcast play "ep:DEINE-ID" --room "Wohnzimmer" --from-start` |
+| Open your queue | `uv run snipcast browse queue` |
+| List your favorites | `uv run snipcast browse favorites` |
+| List the podcasts you follow | `uv run snipcast browse shows` |
+| Play an episode from the beginning | `uv run snipcast play "ep:YOUR-ID" --room "Living Room" --from-start` |
 
-Für die Wiedergabe direkt in der Sonos-App registrierst du Snipcast einmal als privaten Inhaltsdienst. [Sonos-App einrichten](docs/sonos.md)
+To browse and play episodes directly in the Sonos app, register Snipcast once as a private content service. [Set up the Sonos app](docs/sonos.md)
 
-[Snipd, Feeds und Hörfortschritt](docs/snipd.md) · [Docker](docs/docker.md) · [Entwicklung](docs/entwicklung.md)
+[Snipd, feeds and playback progress](docs/snipd.md) · [Docker](docs/docker.md) · [Development](docs/development.md)
