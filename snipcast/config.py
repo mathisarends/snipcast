@@ -20,6 +20,7 @@ class Config(BaseModel):
     )
     feeds: dict[Identifier, AnyHttpUrl] = Field(default_factory=dict)
     episodes_per_show: int = Field(default=30, ge=1)
+    discover_feeds: bool = False
     public_url: AnyHttpUrl | None = None
 
     @classmethod

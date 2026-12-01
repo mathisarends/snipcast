@@ -1,0 +1,117 @@
+import asyncio
+from collections import defaultdict
+from time import monotonic
+
+import httpx
+from pydantic import AnyHttpUrl, BaseModel
+
+from .catalog import Folder, Snapshot
+from .config import Config
+from .feeds import fetch_feed, match_episode
+from .models import Episode, Show
+from .snipd import Snipd
+
+
+class DirectoryShow(BaseModel):
+    collectionName: str = ""
+    feedUrl: AnyHttpUrl | None = None
+
+
+class SearchResults(BaseModel):
+    results: list[DirectoryShow]
+
+
+class FeedDirectory:
+    def __init__(self, http: httpx.AsyncClient) -> None:
+        self.http = http
+        self.next_lookup = 0.0
+
+    async def find(self, title: str) -> AnyHttpUrl | None:
+        await asyncio.sleep(max(0, self.next_lookup - monotonic()))
+        self.next_lookup = monotonic() + 3.1
+        response = await self.http.get(
+            "https://itunes.apple.com/search",
+            params={
+                "term": title,
+                "media": "podcast",
+                "entity": "podcast",
+                "country": "US",
+                "limit": 25,
+            },
+        )
+        response.raise_for_status()
+        results = SearchResults.model_validate_json(response.content)
+        urls = {
+            r.feedUrl
+            for r in results.results
+            if r.feedUrl
+            and r.collectionName.casefold().strip() == title.casefold().strip()
+        }
+        return urls.pop() if len(urls) == 1 else None
+
+
+async def snipd_snapshot(
+    api: Snipd, http: httpx.AsyncClient, config: Config
+) -> Snapshot:
+    snapshot = Snapshot()
+    shows = {s.id: s for s in await api.shows()}
+    followed = set(shows)
+    by_show: defaultdict[str, list[Episode]] = defaultdict(list)
+    for folder_id, title, tool in (
+        ("queue", "Queue", "queue_list"),
+        ("favorites", "Favorites", "favorite_episodes_list"),
+    ):
+        snapshot.folder(Folder(id=folder_id, title=title), "root")
+        rows = await api.episodes(tool)
+        snapshot.tracks(folder_id, rows)
+        for row in rows:
+            shows.setdefault(row.show_id, Show(id=row.show_id, title=row.show_title))
+            by_show[row.show_id].append(row)
+
+    snapshot.folder(Folder(id="shows", title="Followed podcasts"), "root")
+    directory = FeedDirectory(http)
+    for show in shows.values():
+        episodes = (
+            await api.episodes(
+                "shows_episodes", show_id=show.id, maximum=config.episodes_per_show
+            )
+            if show.id in followed
+            else by_show[show.id]
+        )
+        folder_id = f"show:{show.id}"
+        snapshot.tracks(folder_id, episodes)
+        url = config.feeds.get(show.id) or show.feed_url
+        if url is None and config.discover_feeds:
+            url = await directory.find(show.title)
+        feed: list[Episode] = []
+        if url is not None:
+            _, feed = await fetch_feed(http, show.id, url)
+        for row in [*episodes, *by_show[show.id]]:
+            key = f"ep:{row.id}"
+            snapshot.episodes[key] = match_episode(snapshot.episodes[key], feed)
+        cover = show.image or next((ep.image for ep in feed if ep.image), None)
+        snapshot.folder(
+            Folder(id=folder_id, title=show.title, podcast=True, image=cover),
+            "shows" if show.id in followed else None,
+        )
+    return snapshot
+
+
+async def rss_snapshot(http: httpx.AsyncClient, config: Config) -> Snapshot:
+    if not config.feeds:
+        raise ValueError(
+            "Add at least one podcast RSS URL under [feeds] in snipcast.toml."
+        )
+    snapshot = Snapshot()
+    snapshot.folder(Folder(id="feeds", title="RSS podcasts"), "root")
+    for show_id, url in config.feeds.items():
+        show, episodes = await fetch_feed(http, show_id, url)
+        folder = Folder(
+            id=f"feed:{show.id}",
+            title=show.title,
+            podcast=True,
+            image=next((e.image for e in episodes if e.image), None),
+        )
+        snapshot.folder(folder, "feeds")
+        snapshot.tracks(folder.id, episodes[: config.episodes_per_show])
+    return snapshot
