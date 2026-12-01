@@ -836,6 +836,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "defusedxml" },
+    { name = "dishka" },
     { name = "fastapi" },
     { name = "fastapi-canon" },
     { name = "filelock" },
@@ -843,6 +844,7 @@ dependencies = [
     { name = "mcp" },
     { name = "platformdirs" },
     { name = "pydantic" },
+    { name = "pydantic-settings" },
     { name = "rich" },
     { name = "sonosify" },
     { name = "uvicorn" },
@@ -859,6 +861,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "defusedxml", specifier = ">=0.7.1" },
+    { name = "dishka", specifier = ">=1.10.1,<2" },
     { name = "fastapi", specifier = ">=0.121,<1" },
     { name = "fastapi-canon", specifier = ">=0.30.0" },
     { name = "filelock", specifier = ">=3.17" },
@@ -866,6 +869,7 @@ requires-dist = [
     { name = "mcp", specifier = ">=1.30,<2" },
     { name = "platformdirs", specifier = ">=4" },
     { name = "pydantic", specifier = ">=2.12,<3" },
+    { name = "pydantic-settings", specifier = ">=2.16.3,<3" },
     { name = "rich", specifier = ">=14" },
     { name = "sonosify", specifier = ">=0.6,<0.7" },
     { name = "uvicorn", specifier = ">=0.36,<1" },
