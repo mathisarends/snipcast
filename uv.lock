@@ -836,6 +836,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "defusedxml" },
+    { name = "dishka" },
     { name = "fastapi" },
     { name = "fastapi-canon" },
     { name = "filelock" },
@@ -859,6 +860,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "defusedxml", specifier = ">=0.7.1" },
+    { name = "dishka", specifier = ">=1.10.1,<2" },
     { name = "fastapi", specifier = ">=0.121,<1" },
     { name = "fastapi-canon", specifier = ">=0.30.0" },
     { name = "filelock", specifier = ">=3.17" },

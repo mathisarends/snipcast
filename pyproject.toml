@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "defusedxml>=0.7.1",
+    "dishka>=1.10.1,<2",
     "fastapi>=0.121,<1",
     "fastapi-canon>=0.30.0",
     "filelock>=3.17",
