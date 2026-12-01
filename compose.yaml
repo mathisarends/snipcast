@@ -1,0 +1,9 @@
+services:
+  snipcast:
+    build: .
+    user: "${SNIPCAST_UID:-1000}:${SNIPCAST_GID:-1000}"
+    ports:
+      - "${SNIPCAST_BIND:-127.0.0.1}:8765:8765"
+    volumes:
+      - ./.snipcast:/data
+      - ./snipcast.toml:/app/snipcast.toml:ro
