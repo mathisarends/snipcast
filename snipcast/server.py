@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 from fastapi.concurrency import run_in_threadpool
+from fastapi_canon import APIRouter, Composition, ErrorOptions, Feature
 from pydantic import BaseModel
 
 from . import smapi
@@ -27,7 +28,21 @@ class PlaybackReport(BaseModel):
     items: list[PlayedItem]
 
 
-def create_app(config: Config) -> FastAPI:
+class ReportingPreferences(BaseModel):
+    periodicIntervalMillis: int = 60_000
+    sendPlaybackActions: bool = True
+
+
+class PlaybackReportResponse(BaseModel):
+    reports: ReportingPreferences
+
+
+class SoapResponse(Response):
+    media_type = "text/xml"
+
+
+def sonos_feature(config: Config) -> Feature:
+    router = APIRouter()
     catalog = Catalog(config.data_dir)
 
     @asynccontextmanager
@@ -44,28 +59,35 @@ def create_app(config: Config) -> FastAPI:
                 if task:
                     task.cancel()
 
-    app = FastAPI(
-        title="Snipcast",
-        docs_url=None,
-        redoc_url=None,
-        openapi_url=None,
-        lifespan=lifespan,
-    )
-
-    @app.get("/manifest")
+    @router.get("/manifest")
     def manifest(request: Request) -> Manifest:
         base = str(config.public_url or request.base_url).rstrip("/")
         return Manifest(endpoints=[ReportingEndpoint(uri=f"{base}/v2.3/report")])
 
-    @app.post("/v2.3/report/timePlayed")
-    def time_played(report: PlaybackReport) -> dict[str, dict[str, int | bool]]:
+    @router.post("/v2.3/report/timePlayed")
+    def time_played(report: PlaybackReport) -> PlaybackReportResponse:
         catalog.save_positions(report.items)
-        return {
-            "reports": {"periodicIntervalMillis": 60000, "sendPlaybackActions": True}
-        }
+        return PlaybackReportResponse(reports=ReportingPreferences())
 
-    @app.post("/smapi")
-    async def soap(request: Request) -> Response:
+    xml_content = {"text/xml": {"schema": {"type": "string"}}}
+
+    @router.post(
+        "/smapi",
+        response_class=SoapResponse,
+        openapi_extra={
+            "parameters": [
+                {
+                    "in": "header",
+                    "name": "SOAPAction",
+                    "required": True,
+                    "schema": {"type": "string"},
+                }
+            ],
+            "requestBody": {"required": True, "content": xml_content},
+        },
+        responses={500: {"description": "SOAP fault", "content": xml_content}},
+    )
+    async def soap(request: Request) -> SoapResponse:
         body = bytearray()
         async for chunk in request.stream():
             body.extend(chunk)
@@ -88,8 +110,19 @@ def create_app(config: Config) -> FastAPI:
                 request.headers.get("SOAPAction", ""),
                 language,
             )
-        return Response(
-            content=xml, status_code=status, media_type="text/xml; charset=utf-8"
-        )
+        return SoapResponse(content=xml, status_code=status)
 
-    return app
+    return Feature(name="sonos", routers=[router], lifespan=lifespan)
+
+
+def create_app(config: Config) -> FastAPI:
+    app = FastAPI(title="Snipcast", docs_url=None, redoc_url=None, openapi_url=None)
+    return Composition(
+        features=[sonos_feature(config)],
+        # Preserve the existing HTTP and validation error bodies for Sonos clients.
+        errors=ErrorOptions(
+            include_validation_error=False,
+            include_http_exceptions=False,
+            include_unhandled_error=False,
+        ),
+    ).build(app)

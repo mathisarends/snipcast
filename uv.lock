@@ -221,6 +221,15 @@ wheels = [
 ]
 
 [[package]]
+name = "dishka"
+version = "1.10.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/97/da/b75b5fe665d16725e1d46e291c8dd4b0ed1731c7964f41087fda92f03d40/dishka-1.10.1.tar.gz", hash = "sha256:51fb624b9acc948b90f57128460061d1f3a1780121fe1c7d14c565e8bbff2083", size = 282008, upload-time = "2026-04-25T12:07:57.587Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2c/08/dd3259a319ba45c48d975caf237c830c7873a203288cb4ab186cc5bef585/dishka-1.10.1-py3-none-any.whl", hash = "sha256:84f40c1115eb391ce3fb558fd7946c5bcaf6361c35b77b7a185b7697a5720ec7", size = 120062, upload-time = "2026-04-25T12:07:59.153Z" },
+]
+
+[[package]]
 name = "fastapi"
 version = "0.165.0"
 source = { registry = "https://pypi.org/simple" }
@@ -236,6 +245,20 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/27/f9/e7820ef181026fea100bde02d811445bf8e883362d7092b6928767147056/fastapi-0.165.0.tar.gz", hash = "sha256:dd94d4128319c1e1d50535ab023ab698f850a4d2822f0e181747b46f4ff3c0ab", size = 557984, upload-time = "2026-11-18T19:15:37.076Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c4/c1/3b74c030262a1b38b1fee180f80b4007bbc11c9ac12028cb18c7bcecaec9/fastapi-0.165.0-py3-none-any.whl", hash = "sha256:896f48462042bb4f162147eb8fac7e858753dc1f486765709baf105d70e4fc5b", size = 159475, upload-time = "2026-11-18T19:15:35.345Z" },
+]
+
+[[package]]
+name = "fastapi-canon"
+version = "0.30.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "dishka" },
+    { name = "fastapi" },
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/8e/2a/71a7ebe898fb1d649d5c119b703d1bc1af715edf8abeff3f2c6d66e266af/fastapi_canon-0.30.0.tar.gz", hash = "sha256:81f1db7ecc5748185fa21bf875d9316b529dd65db97014c1f128b13ca9962669", size = 486189, upload-time = "2026-11-28T16:25:15.215Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/de/94/c9d8d5a9fee18fc7777ac44c62152e2cba1ad3d14d81f7b40756144a3337/fastapi_canon-0.30.0-py3-none-any.whl", hash = "sha256:5ea34e3fd9e48722a0eef525cf5d6f7053e8d2696f655c8da0f81fceb5659c77", size = 565098, upload-time = "2026-11-28T16:25:13.474Z" },
 ]
 
 [[package]]
@@ -814,6 +837,7 @@ source = { editable = "." }
 dependencies = [
     { name = "defusedxml" },
     { name = "fastapi" },
+    { name = "fastapi-canon" },
     { name = "filelock" },
     { name = "httpx" },
     { name = "mcp" },
@@ -836,6 +860,7 @@ dev = [
 requires-dist = [
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "fastapi", specifier = ">=0.121,<1" },
+    { name = "fastapi-canon", specifier = ">=0.30.0" },
     { name = "filelock", specifier = ">=3.17" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "mcp", specifier = ">=1.30,<2" },
