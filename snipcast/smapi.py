@@ -34,14 +34,27 @@ def position(parent: ET.Element, episode: Episode, offset: int) -> None:
     element(node, "isCompleted", "true" if episode.completed else "false")
 
 
-def write_item(parent: ET.Element, item: Item, *, wrapped: bool = True) -> None:
+GERMAN_TITLES = {
+    "queue": "Warteschlange",
+    "favorites": "Favoriten",
+    "shows": "Abonnierte Podcasts",
+    "feeds": "RSS-Podcasts",
+}
+
+
+def write_item(
+    parent: ET.Element, item: Item, language: str, *, wrapped: bool = True
+) -> None:
     if isinstance(item, Folder):
         node = element(parent, "mediaCollection") if wrapped else parent
         element(node, "id", item.id)
         element(node, "itemType", "show" if item.podcast else "container")
         if item.podcast:
             element(node, "semanticType", "podcast")
-        element(node, "title", item.title)
+        title = (
+            GERMAN_TITLES.get(item.id, item.title) if language == "de" else item.title
+        )
+        element(node, "title", title)
         if item.summary:
             element(node, "summary", item.summary[:4096])
         element(node, "canPlay", "false")
@@ -91,7 +104,11 @@ def fault(code: str, message: str) -> bytes:
 
 
 def dispatch(
-    catalog: Catalog, method: str, params: ET.Element, response: ET.Element
+    catalog: Catalog,
+    method: str,
+    params: ET.Element,
+    response: ET.Element,
+    language: str,
 ) -> None:
     if method == "getLastUpdate":
         rev = catalog.revision()
@@ -118,9 +135,9 @@ def dispatch(
             element(result, "count", len(items))
             element(result, "total", total)
             for entry in items:
-                write_item(result, entry)
+                write_item(result, entry, language)
         case "getExtendedMetadata":
-            write_item(result, item)
+            write_item(result, item, language)
             if isinstance(item, Episode) and item.summary:
                 related = element(result, "relatedText")
                 element(related, "id", key)
@@ -133,7 +150,7 @@ def dispatch(
                 raise KeyError(key)
             result.text = item.summary
         case "getMediaMetadata" if isinstance(item, Episode):
-            write_item(result, item, wrapped=False)
+            write_item(result, item, language, wrapped=False)
         case "getMediaURI" if isinstance(item, Episode) and item.audio:
             result.text = str(item.audio.url)
             if item.resume_ms:
@@ -144,7 +161,9 @@ def dispatch(
             raise ValueError("Unknown SOAP operation")
 
 
-def handle(catalog: Catalog, body: bytes, action: str) -> tuple[int, bytes]:
+def handle(
+    catalog: Catalog, body: bytes, action: str, language: str = "en"
+) -> tuple[int, bytes]:
     try:
         request = fromstring(body, forbid_dtd=True)
         payload = request.find(f"{{{SOAP}}}Body")
@@ -157,7 +176,7 @@ def handle(catalog: Catalog, body: bytes, action: str) -> tuple[int, bytes]:
         if not action.startswith(prefix) or params.tag != f"{{{SONOS}}}{method}":
             raise ValueError("SOAPAction must match the request")
         root, reply = envelope()
-        dispatch(catalog, method, params, element(reply, f"{method}Response"))
+        dispatch(catalog, method, params, element(reply, f"{method}Response"), language)
         return 200, ET.tostring(root, encoding="utf-8", xml_declaration=True)
     except KeyError:
         return 500, fault(

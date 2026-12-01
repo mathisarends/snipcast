@@ -97,6 +97,11 @@ async def test_mcp_to_sonos_browse_playback_and_resume(tmp_path: Path):
         assert endpoint == "http://bridge/v2.3/report/timePlayed"
         root = await call(client, "getMetadata", id="root", index="1", count="2")
         assert root.findtext(".//{*}total") == "3"
+        client.headers["Accept-Language"] = "de-DE"
+        german = await call(client, "getMetadata", id="root", index="0", count="3")
+        assert [
+            node.text for node in german.findall(".//{*}mediaCollection/{*}title")
+        ] == ["Warteschlange", "Favoriten", "Abonnierte Podcasts"]
         assert [node.text for node in root.findall(".//{*}mediaCollection/{*}id")] == [
             "favorites",
             "shows",

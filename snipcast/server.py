@@ -73,11 +73,20 @@ def create_app(config: Config) -> FastAPI:
                 status, xml = 500, smapi.fault("Client", "SMAPI request is too large.")
                 break
         else:
+            language = (
+                request.headers.get("Accept-Language", "en")
+                .split(",")[0]
+                .split(";")[0]
+                .split("-")[0]
+                .strip()
+                .lower()
+            )
             status, xml = await run_in_threadpool(
                 smapi.handle,
                 catalog,
                 bytes(body),
                 request.headers.get("SOAPAction", ""),
+                language,
             )
         return Response(
             content=xml, status_code=status, media_type="text/xml; charset=utf-8"
