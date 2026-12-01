@@ -7,7 +7,7 @@ from pydantic import AnyHttpUrl
 
 from snipcast.catalog import Catalog, Folder, Snapshot
 from snipcast.config import Config
-from snipcast.models import Episode
+from snipcast.models import Episode, PlayedItem
 from snipcast.sync import rss_snapshot
 
 
@@ -28,8 +28,8 @@ async def test_catalog_snapshots_positions_and_failed_refresh(tmp_path: Path):
     catalog = Catalog(tmp_path)
     catalog.replace("rss", snapshot)
     key = next(iter(snapshot.episodes))
-    catalog.save_positions([(key, 75000)])
-    catalog.save_positions([(key, 12000)])
+    catalog.save_positions([PlayedItem(objectId=key, positionMillis=75000)])
+    catalog.save_positions([PlayedItem(objectId=key, positionMillis=12000)])
     catalog.replace("rss", snapshot)
     snipd = Snapshot()
     snipd.folder(Folder(id="queue", title="Queue"), "root")

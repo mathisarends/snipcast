@@ -5,12 +5,14 @@ description = "Play Snipd podcasts on Sonos"
 requires-python = ">=3.13"
 dependencies = [
     "defusedxml>=0.7.1",
+    "fastapi>=0.121,<1",
     "httpx>=0.28,<1",
     "mcp>=1.26,<2",
     "platformdirs>=4",
     "pydantic>=2.12,<3",
     "rich>=14",
     "sonosify>=0.6,<0.7",
+    "uvicorn>=0.36,<1",
 ]
 
 [project.scripts]

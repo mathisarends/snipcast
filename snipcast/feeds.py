@@ -45,8 +45,18 @@ def parse_feed(content: bytes, show_id: str, url: str) -> tuple[Show, list[Episo
     channel = fromstring(content).find("channel")
     if channel is None:
         raise ValueError(f"No RSS channel for show {show_id}")
+    channel_cover = channel.find(f"{ITUNES}image")
     show = Show(
-        id=show_id, title=channel.findtext("title") or show_id, feed_url=AnyHttpUrl(url)
+        id=show_id,
+        title=channel.findtext("title") or show_id,
+        feed_url=AnyHttpUrl(url),
+        summary=channel.findtext("description") or "",
+        image=_http_url(
+            url,
+            channel_cover.get("href")
+            if channel_cover is not None
+            else channel.findtext("image/url"),
+        ),
     )
     episodes: dict[str, Episode] = {}
     for item in channel.findall("item"):
@@ -60,8 +70,6 @@ def parse_feed(content: bytes, show_id: str, url: str) -> tuple[Show, list[Episo
         guid = item.findtext("guid") or str(media_url)
         key = hashlib.sha256(f"{show.id}\0{guid}".encode()).hexdigest()
         cover = item.find(f"{ITUNES}image")
-        if cover is None:
-            cover = channel.find(f"{ITUNES}image")
         episodes.setdefault(
             key,
             Episode(
@@ -74,12 +82,8 @@ def parse_feed(content: bytes, show_id: str, url: str) -> tuple[Show, list[Episo
                 released=_date(item.findtext("pubDate")),
                 duration_seconds=_seconds(item.findtext(f"{ITUNES}duration")),
                 summary=item.findtext("description") or "",
-                image=_http_url(
-                    url,
-                    cover.get("href")
-                    if cover is not None
-                    else channel.findtext("image/url"),
-                ),
+                image=(_http_url(url, cover.get("href")) if cover is not None else None)
+                or show.image,
             ),
         )
     return show, list(episodes.values())

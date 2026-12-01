@@ -84,14 +84,23 @@ async def snipd_snapshot(
         if url is None and config.discover_feeds:
             url = await directory.find(show.title)
         feed: list[Episode] = []
+        artwork = show.image
+        summary = show.summary
         if url is not None:
-            _, feed = await fetch_feed(http, show.id, url)
+            feed_show, feed = await fetch_feed(http, show.id, url)
+            artwork = artwork or feed_show.image
+            summary = summary or feed_show.summary
         for row in [*episodes, *by_show[show.id]]:
             key = f"ep:{row.id}"
             snapshot.episodes[key] = match_episode(snapshot.episodes[key], feed)
-        cover = show.image or next((ep.image for ep in feed if ep.image), None)
         snapshot.folder(
-            Folder(id=folder_id, title=show.title, podcast=True, image=cover),
+            Folder(
+                id=folder_id,
+                title=show.title,
+                podcast=True,
+                image=artwork,
+                summary=summary,
+            ),
             "shows" if show.id in followed else None,
         )
     return snapshot
@@ -110,7 +119,8 @@ async def rss_snapshot(http: httpx.AsyncClient, config: Config) -> Snapshot:
             id=f"feed:{show.id}",
             title=show.title,
             podcast=True,
-            image=next((e.image for e in episodes if e.image), None),
+            image=show.image,
+            summary=show.summary,
         )
         snapshot.folder(folder, "feeds")
         snapshot.tracks(folder.id, episodes[: config.episodes_per_show])

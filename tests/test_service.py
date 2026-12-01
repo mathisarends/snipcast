@@ -1,0 +1,193 @@
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+import httpx
+import httpx2
+import pytest
+from mcp.server.fastmcp import FastMCP
+from mcp.shared.memory import create_connected_server_and_client_session
+from sonosify import SpeakerClient
+
+from snipcast.catalog import Catalog
+from snipcast.config import Config
+from snipcast.models import Episode
+from snipcast.playback import play_episode
+from snipcast.server import create_app
+from snipcast.smapi import SOAP, SONOS
+from snipcast.snipd import Snipd
+from snipcast.sync import snipd_snapshot
+
+
+async def call(client: httpx.AsyncClient, method: str, **fields: str) -> ET.Element:
+    root = ET.Element(f"{{{SOAP}}}Envelope")
+    node = ET.SubElement(ET.SubElement(root, f"{{{SOAP}}}Body"), f"{{{SONOS}}}{method}")
+    for name, value in fields.items():
+        ET.SubElement(node, f"{{{SONOS}}}{name}").text = value
+    response = await client.post(
+        "/smapi",
+        content=ET.tostring(root),
+        headers={"SOAPAction": f'"{SONOS}#{method}"', "Content-Type": "text/xml"},
+    )
+    assert response.status_code == 200, response.text
+    return ET.fromstring(response.content)
+
+
+async def test_mcp_to_sonos_browse_playback_and_resume(tmp_path: Path):
+    server = FastMCP("Podcast fixtures")
+    episode = {
+        "episode_id": "pilot",
+        "show_id": "lab",
+        "title": "Signal & noise",
+        "show_title": "The Lab",
+        "duration_seconds": 600,
+        "publish_ts": "2026-01-02T00:00:00Z",
+    }
+
+    @server.tool()
+    def followed_shows_list() -> dict:
+        return {
+            "data": {
+                "shows": [
+                    {
+                        "show_id": "lab",
+                        "title": "The Lab",
+                        "rss_url": "https://lab.example/feed",
+                    }
+                ]
+            }
+        }
+
+    @server.tool()
+    def queue_list(include_ai_episode_details: bool) -> dict:
+        assert not include_ai_episode_details
+        return {"data": {"queue": [{**episode, "playback_position_seconds": 32.5}]}}
+
+    @server.tool()
+    def favorite_episodes_list(include_ai_episode_details: bool) -> dict:
+        return {"data": {"episodes": [episode]}}
+
+    @server.tool()
+    def shows_episodes(show_id: str, include_ai_episode_details: bool) -> dict:
+        assert show_id == "lab" and not include_ai_episode_details
+        return {"data": {"episodes": [episode]}}
+
+    async def feed(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == "https://lab.example/feed"
+        return httpx.Response(
+            200,
+            text="""<rss><channel><title>The Lab</title><image><url>https://lab.example/cover.jpg</url></image>
+          <item><guid>original</guid><title>Signal &amp; noise</title><description>Notes &amp; credits</description>
+          <enclosure url="https://lab.example/audio.mp3?a=1&amp;b=2" type="audio/mpeg"/></item></channel></rss>""",
+        )
+
+    config = Config(data_dir=tmp_path)
+    async with (
+        create_connected_server_and_client_session(server) as mcp,
+        httpx.AsyncClient(transport=httpx.MockTransport(feed)) as http,
+    ):
+        snapshot = await snipd_snapshot(await Snipd.connect(mcp), http, config)
+    catalog = Catalog(tmp_path)
+    catalog.replace("snipd", snapshot)
+    transport = httpx.ASGITransport(app=create_app(config))
+    async with httpx.AsyncClient(
+        transport=transport, base_url="http://bridge"
+    ) as client:
+        manifest = (await client.get("/manifest")).json()
+        endpoint = manifest["endpoints"][0]["uri"] + "/timePlayed"
+        assert endpoint == "http://bridge/v2.3/report/timePlayed"
+        root = await call(client, "getMetadata", id="root", index="1", count="2")
+        assert root.findtext(".//{*}total") == "3"
+        assert [node.text for node in root.findall(".//{*}mediaCollection/{*}id")] == [
+            "favorites",
+            "shows",
+        ]
+        details = await call(client, "getExtendedMetadata", id="ep:pilot")
+        assert details.findtext(".//{*}type") == "EPISODE_NOTES"
+        assert details.findtext(".//{*}albumArtURI") == "https://lab.example/cover.jpg"
+        notes = await call(
+            client, "getExtendedMetadataText", id="ep:pilot", type="EPISODE_NOTES"
+        )
+        assert (
+            notes.findtext(".//{*}getExtendedMetadataTextResult") == "Notes & credits"
+        )
+        initial = await call(client, "getMediaURI", id="ep:pilot")
+        assert initial.findtext(".//{*}offsetMillis") == "32500"
+        assert (
+            initial.findtext(".//{*}getMediaURIResult")
+            == "https://lab.example/audio.mp3?a=1&b=2"
+        )
+        for play_id, elapsed, offset in [
+            ("first", 10, 80000),
+            ("first", 20, 20000),
+            ("first", 15, 85000),
+            ("second", 1, 12000),
+            ("first", 50, 90000),
+        ]:
+            response = await client.post(
+                endpoint,
+                json={
+                    "items": [
+                        {
+                            "objectId": "ep:pilot",
+                            "positionMillis": offset,
+                            "reportId": play_id,
+                            "timeSincePlaybackMillis": elapsed,
+                        }
+                    ]
+                },
+            )
+            assert response.status_code == 200
+        resumed = await call(client, "getMediaURI", id="ep:pilot")
+        assert resumed.findtext(".//{*}offsetMillis") == "12000"
+        metadata = await call(client, "getMediaMetadata", id="ep:pilot")
+        assert metadata.findtext(".//{*}semanticType") == "episode.podcast"
+
+    # Exercise the released sonosify client, including its actual SOAP serialization.
+    commands = []
+
+    def av_transport(req: httpx2.Request) -> httpx2.Response:
+        command = ET.fromstring(req.content).find(f"{{{SOAP}}}Body")
+        assert command is not None
+        commands.append(command[0])
+        return httpx2.Response(200, content=b"<Envelope><Body/></Envelope>")
+
+    item = catalog.get("ep:pilot")
+    assert isinstance(item, Episode)
+    async with (
+        httpx2.AsyncClient(transport=httpx2.MockTransport(av_transport)) as http2,
+        SpeakerClient("127.0.0.1", http_client=http2) as speaker,
+    ):
+        await play_episode(speaker, item, item.resume_ms)
+    assert [c.tag.rsplit("}", 1)[-1] for c in commands] == [
+        "SetAVTransportURI",
+        "Play",
+        "Seek",
+    ]
+    assert commands[0].findtext("CurrentURI") == "https://lab.example/audio.mp3?a=1&b=2"
+    assert commands[2].findtext("Target") == "0:00:12"
+
+
+@pytest.mark.parametrize(
+    "body,method",
+    [
+        ("<bad/>", "getMetadata"),
+        (
+            f'<s:Envelope xmlns:s="{SOAP}"><s:Body><getMediaURI xmlns="{SONOS}"><id>gone</id></getMediaURI></s:Body></s:Envelope>',
+            "getMediaURI",
+        ),
+        (
+            f'<s:Envelope xmlns:s="{SOAP}"><s:Body><getLastUpdate xmlns="{SONOS}"/></s:Body></s:Envelope>',
+            "getMetadata",
+        ),
+    ],
+)
+async def test_invalid_requests_return_soap_faults(tmp_path, body, method):
+    app = create_app(Config(data_dir=tmp_path))
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://bridge"
+    ) as client:
+        response = await client.post(
+            "/smapi", content=body, headers={"SOAPAction": f"{SONOS}#{method}"}
+        )
+    assert response.status_code == 500
+    assert ET.fromstring(response.content).find(f".//{{{SOAP}}}Fault") is not None

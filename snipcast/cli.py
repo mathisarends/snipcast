@@ -6,6 +6,7 @@ from pathlib import Path
 from xml.etree.ElementTree import ParseError
 
 import httpx
+import uvicorn
 from mcp import McpError
 from rich import box
 from rich.console import Console
@@ -55,6 +56,9 @@ def arguments() -> argparse.ArgumentParser:
     play.add_argument(
         "--from-start", action="store_true", help="Start at the beginning"
     )
+    serve = commands.add_parser("serve", help="Run the native Sonos music service")
+    serve.add_argument("--host", default="127.0.0.1", help="Address to listen on")
+    serve.add_argument("--port", type=int, default=8765)
     return parser
 
 
@@ -152,7 +156,7 @@ async def run(args: argparse.Namespace, config: Config) -> None:
         async with SonosController() as controller:
             speaker = await controller.speaker(args.room, ip=args.ip)
             await play_episode(
-                speaker, episode, 0 if args.from_start else episode.position_ms or 0
+                speaker, episode, 0 if args.from_start else episode.resume_ms
             )
         print(f"Playing {episode.title} on {args.room or args.ip}.")
 
@@ -170,7 +174,13 @@ def _error_message(exc: Exception) -> str:
 def main() -> None:
     args = arguments().parse_args()
     try:
-        asyncio.run(run(args, Config.load(args.config)))
+        config = Config.load(args.config)
+        if args.command == "serve":
+            from .server import create_app
+
+            uvicorn.run(create_app(config), host=args.host, port=args.port)
+        else:
+            asyncio.run(run(args, config))
     except (
         ValueError,
         KeyError,

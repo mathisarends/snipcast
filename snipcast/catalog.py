@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pydantic import AnyHttpUrl, BaseModel, Field
 
-from .models import Episode
+from .models import Episode, PlayedItem
 
 
 class Folder(BaseModel):
@@ -13,6 +13,7 @@ class Folder(BaseModel):
     title: str
     podcast: bool = False
     image: AnyHttpUrl | None = None
+    summary: str = ""
 
 
 type Item = Folder | Episode
@@ -49,6 +50,10 @@ class Catalog:
                 );
                 CREATE TABLE IF NOT EXISTS progress (
                     id TEXT PRIMARY KEY REFERENCES items(id), offset_ms INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS playbacks (
+                    sequence INTEGER PRIMARY KEY, episode TEXT NOT NULL REFERENCES items(id),
+                    report TEXT NOT NULL, elapsed_ms INTEGER NOT NULL, UNIQUE(episode, report)
                 );
                 CREATE TABLE IF NOT EXISTS revisions (id INTEGER PRIMARY KEY CHECK(id=1), value INTEGER NOT NULL);
                 INSERT OR IGNORE INTO revisions VALUES (1, 0);
@@ -120,18 +125,41 @@ class Catalog:
             ).fetchall()
         return total, [self._item(row) for row in rows]
 
-    def save_positions(self, updates: Iterable[tuple[str, int]]) -> None:
+    def save_positions(self, updates: Iterable[PlayedItem]) -> None:
         with self.connect() as db:
-            before = db.total_changes
-            db.executemany(
-                """
-                INSERT INTO progress SELECT id, ? FROM items WHERE id=? AND id LIKE 'ep:%'
-                ON CONFLICT(id) DO UPDATE SET offset_ms=excluded.offset_ms
-                WHERE offset_ms != excluded.offset_ms
-            """,
-                ((offset, key) for key, offset in updates),
-            )
-            if db.total_changes != before:
+            db.execute("BEGIN IMMEDIATE")
+            changed = False
+            for report in updates:
+                key = report.object_id
+                if (
+                    key is None
+                    or not key.startswith("ep:")
+                    or report.position_ms is None
+                ):
+                    continue
+                if not db.execute("SELECT 1 FROM items WHERE id=?", (key,)).fetchone():
+                    continue
+                if report.report_id and report.elapsed_ms is not None:
+                    accepted = db.execute(
+                        """
+                        INSERT INTO playbacks(episode,report,elapsed_ms) VALUES (?,?,?)
+                        ON CONFLICT(episode,report) DO UPDATE SET elapsed_ms=excluded.elapsed_ms
+                        WHERE excluded.elapsed_ms > elapsed_ms AND sequence=(
+                            SELECT MAX(sequence) FROM playbacks WHERE episode=excluded.episode)
+                    """,
+                        (key, report.report_id, report.elapsed_ms),
+                    ).rowcount
+                    if not accepted:
+                        continue
+                updated = db.execute(
+                    """
+                    INSERT INTO progress VALUES (?,?) ON CONFLICT(id) DO UPDATE SET offset_ms=excluded.offset_ms
+                    WHERE offset_ms != excluded.offset_ms
+                """,
+                    (key, report.position_ms),
+                )
+                changed |= bool(updated.rowcount)
+            if changed:
                 db.execute("UPDATE revisions SET value=value+1")
 
     def revision(self) -> str:
