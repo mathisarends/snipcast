@@ -7,6 +7,7 @@ from xml.etree.ElementTree import ParseError
 
 import httpx
 import uvicorn
+from filelock import FileLock, Timeout
 from mcp import McpError
 from rich import box
 from rich.console import Console
@@ -19,7 +20,7 @@ from .catalog import Catalog, Folder
 from .config import Config
 from .playback import play_episode
 from .snipd import Snipd
-from .sync import rss_snapshot, snipd_snapshot
+from .sync import refresh
 
 
 def arguments() -> argparse.ArgumentParser:
@@ -111,8 +112,10 @@ def list_items(catalog: Catalog, folder: str, offset: int, limit: int) -> None:
 
 async def run(args: argparse.Namespace, config: Config) -> None:
     if args.command == "login":
-        async with session(config.data_dir, interactive=True) as client:
-            await Snipd.connect(client)
+        config.data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with FileLock(config.data_dir / "snipd.lock", timeout=0):
+            async with session(config.data_dir, interactive=True) as client:
+                await Snipd.connect(client)
         print("Connected to Snipd. Run 'snipcast sync' to import your library.")
         return
     if args.command == "speakers":
@@ -124,17 +127,7 @@ async def run(args: argparse.Namespace, config: Config) -> None:
         return
     catalog = Catalog(config.data_dir)
     if args.command == "sync":
-        async with httpx.AsyncClient(
-            timeout=30, headers={"User-Agent": "Snipcast/0.1 (podcast RSS reader)"}
-        ) as http:
-            if args.rss_only:
-                snapshot = await rss_snapshot(http, config)
-            else:
-                async with session(config.data_dir) as client:
-                    snapshot = await snipd_snapshot(
-                        await Snipd.connect(client), http, config
-                    )
-        catalog.replace("rss" if args.rss_only else "snipd", snapshot)
+        snapshot = await refresh(catalog, config, rss_only=args.rss_only)
         count = len(snapshot.episodes)
         ready = sum(ep.audio is not None for ep in snapshot.episodes.values())
         print(f"Imported {count} episodes. {ready} ready to play.")
@@ -162,6 +155,8 @@ async def run(args: argparse.Namespace, config: Config) -> None:
 
 
 def _error_message(exc: Exception) -> str:
+    if isinstance(exc, Timeout):
+        return "Another sync or login is in progress. Try again when it finishes."
     if isinstance(exc, ExceptionGroup):
         return "; ".join(dict.fromkeys(_error_message(e) for e in exc.exceptions))
     if isinstance(exc, httpx.HTTPStatusError):

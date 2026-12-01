@@ -1,15 +1,20 @@
 import asyncio
+import logging
 from collections import defaultdict
 from time import monotonic
 
 import httpx
+from filelock import FileLock, Timeout
 from pydantic import AnyHttpUrl, BaseModel
 
-from .catalog import Folder, Snapshot
+from .auth import Credentials, session
+from .catalog import Catalog, Folder, Snapshot
 from .config import Config
 from .feeds import fetch_feed, match_episode
 from .models import Episode, Show
 from .snipd import Snipd
+
+logger = logging.getLogger(__name__)
 
 
 class DirectoryShow(BaseModel):
@@ -125,3 +130,37 @@ async def rss_snapshot(http: httpx.AsyncClient, config: Config) -> Snapshot:
         snapshot.folder(folder, "feeds")
         snapshot.tracks(folder.id, episodes[: config.episodes_per_show])
     return snapshot
+
+
+async def refresh(
+    catalog: Catalog, config: Config, *, rss_only: bool = False
+) -> Snapshot:
+    source = "rss" if rss_only else "snipd"
+    with FileLock(config.data_dir / f"{source}.lock", timeout=0):
+        async with httpx.AsyncClient(
+            timeout=30, headers={"User-Agent": "Snipcast/0.1 (podcast RSS reader)"}
+        ) as http:
+            if rss_only:
+                snapshot = await rss_snapshot(http, config)
+            else:
+                async with session(config.data_dir) as client:
+                    snapshot = await snipd_snapshot(
+                        await Snipd.connect(client), http, config
+                    )
+        catalog.replace(source, snapshot)
+        return snapshot
+
+
+async def refresh_periodically(catalog: Catalog, config: Config) -> None:
+    while True:
+        try:
+            if await Credentials(config.data_dir).get_tokens():
+                await refresh(catalog, config)
+        except Timeout:
+            logger.info("A library refresh is already running")
+        except Exception as exc:
+            logger.warning(
+                "Snipd refresh failed (%s). Run 'snipcast sync' for details.",
+                type(exc).__name__,
+            )
+        await asyncio.sleep(config.refresh_minutes * 60)

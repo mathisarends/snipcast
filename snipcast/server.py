@@ -1,3 +1,7 @@
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
@@ -6,6 +10,7 @@ from . import smapi
 from .catalog import Catalog
 from .config import Config
 from .models import PlayedItem
+from .sync import refresh_periodically
 
 
 class ReportingEndpoint(BaseModel):
@@ -24,7 +29,28 @@ class PlaybackReport(BaseModel):
 
 def create_app(config: Config) -> FastAPI:
     catalog = Catalog(config.data_dir)
-    app = FastAPI(title="Snipcast", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
+        async with asyncio.TaskGroup() as tasks:
+            task = (
+                tasks.create_task(refresh_periodically(catalog, config))
+                if config.refresh_minutes
+                else None
+            )
+            try:
+                yield
+            finally:
+                if task:
+                    task.cancel()
+
+    app = FastAPI(
+        title="Snipcast",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+    )
 
     @app.get("/manifest")
     def manifest(request: Request) -> Manifest:
