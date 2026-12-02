@@ -6,9 +6,10 @@ from pathlib import Path
 from xml.etree.ElementTree import ParseError
 
 import httpx
+import httpx2
 import uvicorn
 from filelock import FileLock, Timeout
-from mcp import McpError
+from mcp import MCPError
 from rich import box
 from rich.console import Console
 from rich.table import Table
@@ -57,7 +58,9 @@ def arguments() -> argparse.ArgumentParser:
     play.add_argument(
         "--from-start", action="store_true", help="Start at the beginning"
     )
-    serve = commands.add_parser("serve", help="Run the native Sonos music service")
+    serve = commands.add_parser(
+        "serve", help="Run the Sonos music service and MCP server"
+    )
     serve.add_argument("--host", default="127.0.0.1", help="Address to listen on")
     serve.add_argument("--port", type=int, default=8765)
     return parser
@@ -159,7 +162,7 @@ def _error_message(exc: Exception) -> str:
         return "Another sync or login is in progress. Try again when it finishes."
     if isinstance(exc, ExceptionGroup):
         return "; ".join(dict.fromkeys(_error_message(e) for e in exc.exceptions))
-    if isinstance(exc, httpx.HTTPStatusError):
+    if isinstance(exc, (httpx.HTTPStatusError, httpx2.HTTPStatusError)):
         return f"{exc.request.url.host} returned HTTP {exc.response.status_code}."
     if isinstance(exc, KeyError):
         return f"Unknown library ID {exc}. Use 'snipcast browse' to list collections."
@@ -183,8 +186,9 @@ def main() -> None:
         sqlite3.Error,
         ParseError,
         httpx.HTTPError,
+        httpx2.HTTPError,
         SonosifyError,
-        McpError,
+        MCPError,
         ExceptionGroup,
     ) as exc:
         print(f"Snipcast: {_error_message(exc)}", file=sys.stderr)

@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import urlopen
 
-import httpx
+import httpx2
 import pytest
 from mcp.client.auth import OAuthClientProvider
 from mcp.shared.auth import OAuthClientMetadata
@@ -36,19 +36,19 @@ async def test_pkce_login_and_later_unattended_refresh(
             assert response.status == 200
         return True
 
-    def endpoints(request: httpx.Request) -> httpx.Response:
+    def endpoints(request: httpx2.Request) -> httpx2.Response:
         url = str(request.url)
         if url == resource:
             if request.headers.get("authorization") in {
                 "Bearer first",
                 "Bearer rotated",
             }:
-                return httpx.Response(200, json={})
-            return httpx.Response(
+                return httpx2.Response(200, json={})
+            return httpx2.Response(
                 401, headers={"WWW-Authenticate": f'Bearer resource_metadata="{prm}"'}
             )
         if url == prm:
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "resource": resource,
@@ -57,7 +57,7 @@ async def test_pkce_login_and_later_unattended_refresh(
                 },
             )
         if url == issuer + "/.well-known/oauth-authorization-server":
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "issuer": issuer,
@@ -69,7 +69,7 @@ async def test_pkce_login_and_later_unattended_refresh(
                 },
             )
         if url == issuer + "/register":
-            return httpx.Response(
+            return httpx2.Response(
                 201, json={**json.loads(request.content), "client_id": "test-client"}
             )
         assert url == issuer + "/token"
@@ -84,7 +84,7 @@ async def test_pkce_login_and_later_unattended_refresh(
         else:
             assert data["refresh_token"] == ["renew"]
             token = "rotated"
-        return httpx.Response(
+        return httpx2.Response(
             200,
             json={
                 "access_token": token,
@@ -110,8 +110,8 @@ async def test_pkce_login_and_later_unattended_refresh(
         if token := await storage.get_tokens():
             storage.restore_metadata(provider, token)
         try:
-            async with httpx.AsyncClient(
-                auth=provider, transport=httpx.MockTransport(endpoints)
+            async with httpx2.AsyncClient(
+                auth=provider, transport=httpx2.MockTransport(endpoints)
             ) as client:
                 response = await client.post(resource)
                 response.raise_for_status()

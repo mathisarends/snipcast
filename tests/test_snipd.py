@@ -2,9 +2,9 @@ import json
 from pathlib import Path
 
 import pytest
-from mcp.server.fastmcp import FastMCP
+from mcp import Client
+from mcp.server.mcpserver import MCPServer
 from mcp.shared.auth import OAuthToken
-from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import CallToolResult, TextContent
 
 from snipcast.auth import Credentials, session
@@ -12,7 +12,7 @@ from snipcast.snipd import Page, Snipd
 
 
 async def test_queue_pages_over_mcp_without_ai_enrichment():
-    server = FastMCP("Test library")
+    server = MCPServer("Test library")
     offsets = []
 
     @server.tool()
@@ -39,8 +39,8 @@ async def test_queue_pages_over_mcp_without_ai_enrichment():
             "meta": {},
         }
 
-    async with create_connected_server_and_client_session(server) as client:
-        api = await Snipd.connect(client)
+    async with Client(server) as client:
+        api = await Snipd.connect(client.session)
         episodes = await api.episodes("queue_list")
     assert offsets == [0, 1]
     assert [ep.id for ep in episodes] == ["ep-0", "ep-1"]

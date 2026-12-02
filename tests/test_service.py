@@ -5,8 +5,8 @@ import httpx
 import httpx2
 import pytest
 from fastapi_canon import check_app
-from mcp.server.fastmcp import FastMCP
-from mcp.shared.memory import create_connected_server_and_client_session
+from mcp import Client
+from mcp.server.mcpserver import MCPServer
 from sonosify import SpeakerClient
 
 from snipcast.catalog import Catalog
@@ -46,7 +46,7 @@ async def call(client: httpx.AsyncClient, method: str, **fields: str) -> ET.Elem
 
 
 async def test_mcp_to_sonos_browse_playback_and_resume(tmp_path: Path):
-    server = FastMCP("Podcast fixtures")
+    server = MCPServer("Podcast fixtures")
     episode = {
         "episode_id": "pilot",
         "show_id": "lab",
@@ -95,10 +95,10 @@ async def test_mcp_to_sonos_browse_playback_and_resume(tmp_path: Path):
 
     config = Config(data_dir=tmp_path)
     async with (
-        create_connected_server_and_client_session(server) as mcp,
+        Client(server) as mcp,
         httpx.AsyncClient(transport=httpx.MockTransport(feed)) as http,
     ):
-        snapshot = await snipd_snapshot(await Snipd.connect(mcp), http, config)
+        snapshot = await snipd_snapshot(await Snipd.connect(mcp.session), http, config)
     catalog = Catalog(tmp_path)
     catalog.replace("snipd", snapshot)
     transport = httpx.ASGITransport(app=create_app(config))
