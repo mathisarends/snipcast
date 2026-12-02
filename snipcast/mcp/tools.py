@@ -14,7 +14,7 @@ from .schemas import EpisodePage, EpisodeSummary
 server = McpServer("Snipcast")
 
 
-type OutputName = Annotated[str, Field(pattern=r"^(local|room:.+)$")]
+type OutputName = Annotated[str, Field(pattern=r"^(local|sonos:.+)$")]
 
 
 @server.tool
@@ -61,7 +61,7 @@ async def start_episode(
 ) -> str:
     """Play a library episode, resuming unless from_start is true.
 
-    Choose a Sonos room or an output (local on the server, or room:NAME).
+    Choose a Sonos room or an output (local on the server, or sonos:NAME).
     Omit both to use the configured default_output.
     """
     try:
@@ -82,7 +82,7 @@ async def start_episode(
 async def switch_output(
     catalog: Inject[Catalog], source: OutputName, destination: OutputName
 ) -> str:
-    """Continue the current episode on another output. Use local or room:NAME for each."""
+    """Continue the current episode on another output. Use local or sonos:NAME for each."""
     try:
         title = await PlaybackService(catalog).switch(source, destination)
     except ValueError as exc:
@@ -92,7 +92,7 @@ async def switch_output(
 
 @server.tool
 async def pause_output(catalog: Inject[Catalog], output: OutputName) -> str:
-    """Pause direct playback on local or room:NAME and save the episode position."""
+    """Pause direct playback on local or sonos:NAME and save the episode position."""
     try:
         title = await PlaybackService(catalog).pause(output)
     except ValueError as exc:

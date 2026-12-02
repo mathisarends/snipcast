@@ -53,7 +53,7 @@ def arguments() -> argparse.ArgumentParser:
     pause = commands.add_parser("pause", help="Pause an output and save its position")
     for command in (play, pause):
         target = command.add_mutually_exclusive_group()
-        target.add_argument("--output", help="local, room:NAME or ip:ADDRESS")
+        target.add_argument("--output", help="local, sonos:NAME or sonos-ip:ADDRESS")
         target.add_argument("--room", help="Sonos room name")
         target.add_argument(
             "--ip", help="IP address of a standalone speaker or group coordinator"
@@ -61,9 +61,17 @@ def arguments() -> argparse.ArgumentParser:
     switch = commands.add_parser(
         "switch", help="Continue the current episode on another output"
     )
-    switch.add_argument("--from", dest="source", required=True, help="Current output")
     switch.add_argument(
-        "--to", dest="destination", required=True, help="Destination output"
+        "--from",
+        dest="source",
+        required=True,
+        help="Current output, e.g. local or sonos:Kitchen",
+    )
+    switch.add_argument(
+        "--to",
+        dest="destination",
+        required=True,
+        help="Destination output, e.g. sonos:Kitchen or local",
     )
     play.add_argument(
         "--from-start", action="store_true", help="Start at the beginning"
@@ -160,7 +168,7 @@ async def run(args: argparse.Namespace, config: Config) -> None:
         print(f"Playing {title} on {args.destination}.")
     elif args.command in {"play", "pause"}:
         target = select_output(
-            f"ip:{args.ip}" if args.ip else args.output,
+            f"sonos-ip:{args.ip}" if args.ip else args.output,
             args.room,
             config.default_output,
         )

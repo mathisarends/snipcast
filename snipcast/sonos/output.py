@@ -66,7 +66,7 @@ class SonosOutput:
 @asynccontextmanager
 async def open_sonos_output(kind: str, name: str) -> AsyncGenerator[SonosOutput]:
     async with SonosController() as controller:
-        if kind == "room":
+        if kind == "sonos":
             speaker = await controller.speaker(name)
         else:
             speaker = await controller.speaker(ip=name)

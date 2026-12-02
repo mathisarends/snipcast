@@ -29,14 +29,14 @@ For local audio, install mpv 0.38 or newer on the computer running Snipcast and 
 
 ```sh
 uv run snipcast play "ep:YOUR-ID" --output local
-uv run snipcast switch --from local --to "room:Living Room"
-uv run snipcast switch --from "room:Living Room" --to local
+uv run snipcast switch --from local --to "sonos:Living Room"
+uv run snipcast switch --from "sonos:Living Room" --to local
 uv run snipcast pause --output local
 ```
 
 Use `switch` for an episode started with Snipcast's direct playback commands. It reads the live position, starts the destination there, then pauses the source once playback is confirmed. Both outputs need access to the episode's audio URL. Switching and pausing save the position for the next `play`.
 
-Set `default_output = "local"` or `default_output = "room:Living Room"` at the top of `snipcast.toml` to omit the target on `play` and `pause`. An explicit target overrides this setting. Room names come from `snipcast speakers`. The CLI also accepts `ip:ADDRESS` for a standalone speaker or group coordinator.
+Set `default_output = "local"` or `default_output = "sonos:Living Room"` at the top of `snipcast.toml` to omit the target on `play` and `pause`. An explicit target overrides this setting. Room names come from `snipcast speakers`. The CLI also accepts `sonos-ip:ADDRESS` for a standalone speaker or group coordinator.
 
 ## Use your Snipd library
 
@@ -63,7 +63,7 @@ session_plugins.append(MCP.http("snipcast", url="http://127.0.0.1:8765/mcp"))
 
 For “Play the next episode in my queue in the kitchen”, Cara can read the queue in order with `snipcast_browse_episodes`, find the room with `snipcast_list_rooms`, and pass the episode ID and room name to `snipcast_play_episode`. Browsing also supports favorites and flags episodes without playable audio. Playback resumes at the saved position unless `from_start` is true.
 
-For local playback, pass `output="local"` to `snipcast_play_episode`. Cara can move a running episode with `snipcast_switch_output(source="local", destination="room:Kitchen")` and save its position with `snipcast_pause_output(output="room:Kitchen")`. Local audio plays on the MCP server's host, which needs mpv and audio device access. For the standard Docker deployment, use a Sonos target.
+For local playback, pass `output="local"` to `snipcast_play_episode`. Cara can move a running episode with `snipcast_switch_output(source="local", destination="sonos:Kitchen")` and save its position with `snipcast_pause_output(output="sonos:Kitchen")`. Local audio plays on the MCP server's host, which needs mpv and audio device access. For the standard Docker deployment, use a Sonos target.
 
 If Cara runs on another machine, bind Snipcast to its LAN address with `--host` and use that address in the URL. Anyone with access to `/mcp` can read the library and start playback. Keep it on your trusted network and restrict any public Sonos reverse proxy to the Sonos endpoints.
 

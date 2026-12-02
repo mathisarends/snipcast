@@ -63,11 +63,11 @@ async def test_switch_between_cli_and_service(
     local.pause.assert_not_awaited()
     speaker.get_transport_info.side_effect = TimeoutError
     with pytest.raises(ValueError, match="confirming"):
-        await playback.switch("local", "room:Kitchen")
+        await playback.switch("local", "sonos:Kitchen")
     local.pause.assert_not_awaited()
     speaker.get_transport_info.side_effect = None
     await run(
-        arguments().parse_args(["switch", "--from", "local", "--to", "room:Kitchen"]),
+        arguments().parse_args(["switch", "--from", "local", "--to", "sonos:Kitchen"]),
         config,
     )
     speaker.seek.assert_awaited_with("0:01:01")
@@ -79,12 +79,12 @@ async def test_switch_between_cli_and_service(
         track_uri="unrelated", relative_time="0:01:05"
     )
     with pytest.raises(ValueError, match="changed"):
-        await playback.switch("ip:192.0.2.1", "local")
+        await playback.switch("sonos-ip:192.0.2.1", "local")
     speaker.pause.assert_not_awaited()
     speaker.get_position_info.return_value = PositionInfo(
         track_uri=URL, relative_time="0:01:05"
     )
-    await playback.switch("ip:192.0.2.1", "local")
+    await playback.switch("sonos-ip:192.0.2.1", "local")
     local.play.assert_awaited_with(URL, "Pilot", 65000)
     speaker.pause.assert_awaited_once()
 

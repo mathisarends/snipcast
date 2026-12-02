@@ -23,11 +23,11 @@ def select_output(output: str | None, room: str | None, default: str | None) -> 
     if room is not None:
         if output is not None:
             raise ValueError("Choose either a room or an output.")
-        return f"room:{room}"
+        return f"sonos:{room}"
     if output is None:
         output = default
     if not output:
-        raise ValueError("Choose an output, e.g. local or room:Kitchen.")
+        raise ValueError("Choose an output, e.g. local or sonos:Kitchen.")
     return output
 
 
@@ -46,8 +46,8 @@ class PlaybackService:
                 yield local
             return
         kind, _, name = target.partition(":")
-        if kind not in {"room", "ip"} or not name.strip():
-            raise ValueError("Choose local, room:NAME or ip:ADDRESS.")
+        if kind not in {"sonos", "sonos-ip"} or not name.strip():
+            raise ValueError("Choose local, sonos:NAME or sonos-ip:ADDRESS.")
         async with open_sonos_output(kind, name.strip()) as sonos:
             yield sonos
 

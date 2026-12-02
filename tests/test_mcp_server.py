@@ -116,7 +116,8 @@ async def test_voice_tools_over_http(tmp_path: Path, monkeypatch: pytest.MonkeyP
         assert speaker.seek.await_count == 1
 
         switched = await client.call_tool(
-            "snipcast_switch_output", {"source": "room:Kitchen", "destination": "local"}
+            "snipcast_switch_output",
+            {"source": "sonos:Kitchen", "destination": "local"},
         )
         assert not switched.is_error
         local.play.assert_awaited_once_with(
