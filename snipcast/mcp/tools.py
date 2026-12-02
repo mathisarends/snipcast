@@ -6,11 +6,15 @@ from pydantic import Field, NonNegativeInt
 from sonosify import SonosController
 
 from ..catalog import Catalog
+from ..config import Config
 from ..models import Episode
-from ..playback import play_episode
+from ..playback import PlaybackService, select_output
 from .schemas import EpisodePage, EpisodeSummary
 
 server = McpServer("Snipcast")
+
+
+type OutputName = Annotated[str, Field(pattern=r"^(local|sonos:.+)$")]
 
 
 @server.tool
@@ -48,25 +52,49 @@ async def list_rooms() -> list[str]:
 
 @server.tool(name="play_episode")
 async def start_episode(
-    catalog: Inject[Catalog], episode_id: str, room: str, from_start: bool = False
+    catalog: Inject[Catalog],
+    config: Inject[Config],
+    episode_id: str,
+    room: str | None = None,
+    from_start: bool = False,
+    output: OutputName | None = None,
 ) -> str:
-    """Play an episode from browse_episodes in a named Sonos room.
+    """Play a library episode, resuming unless from_start is true.
 
-    Resume at the saved position unless from_start is true.
+    Choose a Sonos room or an output (local on the server, or sonos:NAME).
+    Omit both to use the configured default_output.
     """
     try:
-        episode = await catalog.get(episode_id)
+        target = select_output(output, room, config.default_output)
+        title = await PlaybackService(catalog).play(
+            episode_id, target, from_start=from_start
+        )
     except KeyError:
         raise ToolError(
             "Unknown episode ID. Choose one from browse_episodes."
         ) from None
-    if not isinstance(episode, Episode):
-        raise ToolError("Choose an episode ID from browse_episodes.")
-    if episode.audio is None:
-        raise ToolError(f"No audio is available for {episode.title}.")
-    if not room.strip():
-        raise ToolError("Choose a Sonos room from list_rooms.")
-    async with SonosController() as controller:
-        speaker = await controller.speaker(room.strip())
-        await play_episode(speaker, episode, 0 if from_start else episode.resume_ms)
-    return f"Playing {episode.title} in {room.strip()}."
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+    return f"Playing {title} on {target}."
+
+
+@server.tool
+async def switch_output(
+    catalog: Inject[Catalog], source: OutputName, destination: OutputName
+) -> str:
+    """Continue the current episode on another output. Use local or sonos:NAME for each."""
+    try:
+        title = await PlaybackService(catalog).switch(source, destination)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+    return f"Playing {title} on {destination}."
+
+
+@server.tool
+async def pause_output(catalog: Inject[Catalog], output: OutputName) -> str:
+    """Pause direct playback on local or sonos:NAME and save the episode position."""
+    try:
+        title = await PlaybackService(catalog).pause(output)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+    return f"Paused {title} on {output}."

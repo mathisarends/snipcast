@@ -32,6 +32,13 @@ class Episode(BaseModel):
     summary: str = ""
     audio: Audio | None = None
 
+    def require_audio_url(self) -> str:
+        if self.audio is None:
+            raise ValueError(
+                f"No audio for {self.title!r}. Configure the RSS feed for {self.show_id} and sync again."
+            )
+        return str(self.audio.url)
+
     @property
     def completed(self) -> bool:
         return bool(

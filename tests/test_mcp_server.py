@@ -1,3 +1,5 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -6,11 +8,12 @@ import pytest
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from sonosify import SonosController, SpeakerClient
-from sonosify.models import SpeakerInfo
+from sonosify.models import PositionInfo, SpeakerInfo, TransportInfo
 from sonosify.topology import SonosSystem
 
 from snipcast.catalog import Catalog, Snapshot
 from snipcast.config import Config
+from snipcast.local import LocalOutput
 from snipcast.models import Audio, Episode
 from snipcast.server import create_app
 
@@ -39,11 +42,28 @@ async def test_voice_tools_over_http(tmp_path: Path, monkeypatch: pytest.MonkeyP
         ),
     )
     speaker = AsyncMock(spec=SpeakerClient)
+    speaker.get_transport_info.return_value = TransportInfo(state="PLAYING")
+    speaker.get_position_info.return_value = PositionInfo(
+        track_uri="https://lab.example/pilot.mp3", relative_time="0:00:42"
+    )
     resolve_room = AsyncMock(return_value=speaker)
     monkeypatch.setattr(SonosController, "discover", AsyncMock(return_value=rooms))
     monkeypatch.setattr(SonosController, "speaker", resolve_room)
 
-    app = create_app(Config(data_dir=tmp_path, refresh_minutes=0))
+    local = AsyncMock(spec=LocalOutput)
+    local.identity = "local"
+    local.position.return_value = ("https://lab.example/pilot.mp3", 52000)
+
+    @asynccontextmanager
+    async def open_local(
+        directory: Path, *, launch: bool
+    ) -> AsyncGenerator[LocalOutput]:
+        yield local
+
+    monkeypatch.setattr("snipcast.playback.open_local_output", open_local)
+    app = create_app(
+        Config(data_dir=tmp_path, refresh_minutes=0, default_output="local")
+    )
     async with (
         app.router.lifespan_context(app),
         httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http,
@@ -54,6 +74,8 @@ async def test_voice_tools_over_http(tmp_path: Path, monkeypatch: pytest.MonkeyP
         assert {tool.name for tool in (await client.list_tools()).tools} == {
             "snipcast_browse_episodes",
             "snipcast_list_rooms",
+            "snipcast_switch_output",
+            "snipcast_pause_output",
             "snipcast_play_episode",
         }
         page = await client.call_tool("snipcast_browse_episodes", {"offset": 1})
@@ -92,3 +114,21 @@ async def test_voice_tools_over_http(tmp_path: Path, monkeypatch: pytest.MonkeyP
         ).is_error
         assert speaker.play_uri.await_count == 2
         assert speaker.seek.await_count == 1
+
+        switched = await client.call_tool(
+            "snipcast_switch_output",
+            {"source": "sonos:Kitchen", "destination": "local"},
+        )
+        assert not switched.is_error
+        local.play.assert_awaited_once_with(
+            "https://lab.example/pilot.mp3", "Pilot", 42000
+        )
+        speaker.pause.assert_awaited_once()
+        paused = await client.call_tool("snipcast_pause_output", {"output": "local"})
+        assert not paused.is_error
+        local.pause.assert_awaited_once()
+        resumed = await client.call_tool(
+            "snipcast_play_episode", {"episode_id": "ep:pilot"}
+        )
+        assert not resumed.is_error
+        local.play.assert_awaited_with("https://lab.example/pilot.mp3", "Pilot", 52000)

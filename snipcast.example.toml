@@ -1,6 +1,9 @@
 # Use the LAN HTTPS address of your reverse proxy when registering with Sonos.
 # public_url = "https://snipcast.home.example"
 
+# Default for direct playback. Use "local" or "sonos:NAME".
+# default_output = "local"
+
 # Include the latest 30 episodes of each followed podcast.
 # The queue and favorites always include every page.
 episodes_per_show = 30

@@ -1,17 +1,102 @@
-from sonosify import SpeakerClient
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from typing import Protocol
 
-from .models import Episode
+from filelock import AsyncFileLock
+
+from .catalog import Catalog
+from .local import open_local_output
+from .models import Episode, PlayedItem
+from .sonos.output import open_sonos_output
+from .sonos.output import play_episode as play_episode
 
 
-async def play_episode(
-    speaker: SpeakerClient, episode: Episode, offset_ms: int
-) -> None:
-    if episode.audio is None:
-        raise ValueError(
-            f"No audio for {episode.title!r}. Configure the RSS feed for {episode.show_id} and sync again."
+class PlaybackOutput(Protocol):
+    identity: str
+
+    async def play(self, url: str, title: str, offset_ms: int) -> None: ...
+    async def position(self) -> tuple[str, int]: ...
+    async def pause(self) -> None: ...
+
+
+def select_output(output: str | None, room: str | None, default: str | None) -> str:
+    if room is not None:
+        if output is not None:
+            raise ValueError("Choose either a room or an output.")
+        return f"sonos:{room}"
+    if output is None:
+        output = default
+    if not output:
+        raise ValueError("Choose an output, e.g. local or sonos:Kitchen.")
+    return output
+
+
+class PlaybackService:
+    def __init__(self, catalog: Catalog):
+        self.catalog = catalog
+        self.directory = catalog.path.parent
+        self.lock = AsyncFileLock(self.directory / "playback.lock", timeout=45)
+
+    @asynccontextmanager
+    async def _open(
+        self, target: str, *, launch: bool = False
+    ) -> AsyncGenerator[PlaybackOutput]:
+        if target == "local":
+            async with open_local_output(self.directory, launch=launch) as local:
+                yield local
+            return
+        kind, _, name = target.partition(":")
+        if kind not in {"sonos", "sonos-ip"} or not name.strip():
+            raise ValueError("Choose local, sonos:NAME or sonos-ip:ADDRESS.")
+        async with open_sonos_output(kind, name.strip()) as sonos:
+            yield sonos
+
+    async def play(
+        self, episode_id: str, target: str, *, from_start: bool = False
+    ) -> str:
+        async with self.lock:
+            item = await self.catalog.get(episode_id)
+            if not isinstance(item, Episode):
+                raise ValueError("Choose an episode ID from the library.")
+            url = item.require_audio_url()
+            async with self._open(target, launch=True) as output:
+                await output.play(url, item.title, 0 if from_start else item.resume_ms)
+                await self.catalog.set_output_episode(output.identity, episode_id)
+        return item.title
+
+    async def _current(self, output: PlaybackOutput) -> tuple[Episode, str, int]:
+        episode = await self.catalog.output_episode(output.identity)
+        url, position = await output.position()
+        if url != episode.require_audio_url():
+            raise ValueError("The source has changed to another track.")
+        return episode, url, position
+
+    async def pause(self, target: str) -> str:
+        async with self.lock, self._open(target) as output:
+            episode, _, position = await self._current(output)
+            await output.pause()
+            await self._save(episode, position)
+            return episode.title
+
+    async def switch(self, source: str, target: str) -> str:
+        async with self.lock, self._open(source) as origin:
+            episode, url, position = await self._current(origin)
+            async with self._open(target, launch=True) as destination:
+                if origin.identity == destination.identity:
+                    raise ValueError("Both targets refer to the same output.")
+                await destination.play(url, episode.title, position)
+                await self.catalog.set_output_episode(
+                    destination.identity, f"ep:{episode.id}"
+                )
+                if (await origin.position())[0] != url:
+                    raise ValueError(
+                        "The destination started, but the source track changed."
+                    )
+                await origin.pause()
+                await self._save(episode, position)
+        return episode.title
+
+    async def _save(self, episode: Episode, position: int) -> None:
+        await self.catalog.save_positions(
+            [PlayedItem(objectId=f"ep:{episode.id}", positionMillis=position)]
         )
-    await speaker.play_uri(str(episode.audio.url), title=episode.title)
-    if seconds := offset_ms // 1000:
-        minutes, seconds = divmod(seconds, 60)
-        hours, minutes = divmod(minutes, 60)
-        await speaker.seek(f"{hours}:{minutes:02}:{seconds:02}")
