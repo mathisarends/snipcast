@@ -103,7 +103,7 @@ def fault(code: str, message: str) -> bytes:
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
-def dispatch(
+async def dispatch(
     catalog: Catalog,
     method: str,
     params: ET.Element,
@@ -111,7 +111,7 @@ def dispatch(
     language: str,
 ) -> None:
     if method == "getLastUpdate":
-        rev = catalog.revision()
+        rev = await catalog.revision()
         result = element(response, "getLastUpdateResult")
         element(result, "catalog", rev)
         element(result, "favorites", rev)
@@ -120,7 +120,7 @@ def dispatch(
     key = params.findtext(f"{{{SONOS}}}id")
     if not key:
         raise ValueError("Missing item ID")
-    item = catalog.get(key)
+    item = await catalog.get(key)
     result = element(response, f"{method}Result")
     match method:
         case "getMetadata":
@@ -128,7 +128,7 @@ def dispatch(
                 {c.tag.removeprefix(f"{{{SONOS}}}"): c.text for c in params}
             )
             if isinstance(item, Folder):
-                total, items = catalog.browse(key, page.index, page.count)
+                total, items = await catalog.browse(key, page.index, page.count)
             else:
                 total, items = 1, [item] if page.index == 0 and page.count else []
             element(result, "index", page.index)
@@ -161,7 +161,7 @@ def dispatch(
             raise ValueError("Unknown SOAP operation")
 
 
-def handle(
+async def handle(
     catalog: Catalog, body: bytes, action: str, language: str = "en"
 ) -> tuple[int, bytes]:
     try:
@@ -176,7 +176,9 @@ def handle(
         if not action.startswith(prefix) or params.tag != f"{{{SONOS}}}{method}":
             raise ValueError("SOAPAction must match the request")
         root, reply = envelope()
-        dispatch(catalog, method, params, element(reply, f"{method}Response"), language)
+        await dispatch(
+            catalog, method, params, element(reply, f"{method}Response"), language
+        )
         return 200, ET.tostring(root, encoding="utf-8", xml_declaration=True)
     except KeyError:
         return 500, fault(

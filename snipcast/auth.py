@@ -9,9 +9,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import httpx
+import httpx2
 from mcp import ClientSession
-from mcp.client.auth import OAuthClientProvider
+from mcp.client.auth import AuthorizationCodeResult, OAuthClientProvider
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.auth import (
     OAuthClientInformationFull,
@@ -85,7 +85,7 @@ class Login:
     def __init__(self, interactive: bool) -> None:
         self.interactive = interactive
         self.server: asyncio.Server | None = None
-        self.result: asyncio.Future[tuple[str, str | None]] = (
+        self.result: asyncio.Future[AuthorizationCodeResult] = (
             asyncio.get_running_loop().create_future()
         )
         self.expected_state = ""
@@ -94,7 +94,7 @@ class Login:
         if not self.interactive:
             raise ValueError("Sign in first with 'snipcast login'.")
         # Discovery advertises both Snipd scopes. Request only library read access.
-        authorize = httpx.URL(url).copy_set_param("scope", "snipd:read")
+        authorize = httpx2.URL(url).copy_set_param("scope", "snipd:read")
         self.expected_state = authorize.params["state"]
         self.server = await asyncio.start_server(
             self._receive, "127.0.0.1", urlsplit(CALLBACK).port
@@ -126,7 +126,13 @@ class Login:
                 if "error" in query:
                     self.result.set_exception(ValueError("Snipd sign-in was declined."))
                 else:
-                    self.result.set_result((query["code"][0], state))
+                    self.result.set_result(
+                        AuthorizationCodeResult(
+                            code=query["code"][0],
+                            state=state,
+                            iss=query.get("iss", [None])[0],
+                        )
+                    )
                 status, message = "200 OK", "Return to Snipcast to continue."
             else:
                 status, message = "400 Bad Request", "Invalid sign-in callback."
@@ -139,7 +145,7 @@ class Login:
         finally:
             writer.close()
 
-    async def callback(self) -> tuple[str, str | None]:
+    async def callback(self) -> AuthorizationCodeResult:
         return await asyncio.wait_for(self.result, 300)
 
     async def close(self) -> None:
@@ -173,8 +179,8 @@ async def session(
         storage.restore_metadata(auth, token)
     try:
         async with (
-            httpx.AsyncClient(auth=auth, timeout=30) as http,
-            streamable_http_client(ENDPOINT, http_client=http) as (read, write, _),
+            httpx2.AsyncClient(auth=auth, timeout=30) as http,
+            streamable_http_client(ENDPOINT, http_client=http) as (read, write),
             ClientSession(read, write) as client,
         ):
             await client.initialize()

@@ -12,11 +12,11 @@ from snipcast.sync import refresh
 
 
 async def test_concurrent_sync_preserves_existing_snapshot(tmp_path: Path):
-    catalog = Catalog(tmp_path)
+    catalog = await Catalog.open(tmp_path)
     with FileLock(tmp_path / "snipd.lock"):
         with pytest.raises(Timeout):
             await refresh(catalog, Config(data_dir=tmp_path))
-    assert catalog.revision() == "0"
+    assert await catalog.revision() == "0"
 
 
 def test_service_without_credentials_browses_offline(

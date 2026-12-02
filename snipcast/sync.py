@@ -147,7 +147,7 @@ async def refresh(
                     snapshot = await snipd_snapshot(
                         await Snipd.connect(client), http, config
                     )
-        catalog.replace(source, snapshot)
+        await catalog.replace(source, snapshot)
         return snapshot
 
 

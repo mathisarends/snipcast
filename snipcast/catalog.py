@@ -1,8 +1,9 @@
-import sqlite3
-from collections.abc import Generator, Iterable
-from contextlib import closing, contextmanager
+from collections.abc import AsyncGenerator, Iterable
+from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Self
 
+import aiosqlite
 from pydantic import AnyHttpUrl, BaseModel, Field
 
 from .models import Episode, PlayedItem
@@ -38,11 +39,15 @@ class Snapshot(BaseModel):
 
 
 class Catalog:
-    def __init__(self, directory: Path) -> None:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    @classmethod
+    async def open(cls, directory: Path) -> Self:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self.path = directory / "catalog.sqlite3"
-        with self.connect() as db:
-            db.executescript("""
+        catalog = cls(directory / "catalog.sqlite3")
+        async with catalog.connect() as db:
+            await db.executescript("""
                 CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, payload TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS members (
                     source TEXT NOT NULL, parent TEXT NOT NULL, ordinal INTEGER NOT NULL,
@@ -58,24 +63,27 @@ class Catalog:
                 CREATE TABLE IF NOT EXISTS revisions (id INTEGER PRIMARY KEY CHECK(id=1), value INTEGER NOT NULL);
                 INSERT OR IGNORE INTO revisions VALUES (1, 0);
             """)
+        return catalog
 
-    @contextmanager
-    def connect(self) -> Generator[sqlite3.Connection]:
-        with closing(sqlite3.connect(self.path, timeout=10)) as db, db:
-            db.execute("PRAGMA foreign_keys=ON")
+    @asynccontextmanager
+    async def connect(self) -> AsyncGenerator[aiosqlite.Connection]:
+        async with aiosqlite.connect(self.path, timeout=10) as db:
+            db.row_factory = aiosqlite.Row
+            await db.execute("PRAGMA foreign_keys=ON")
             yield db
+            await db.commit()
 
-    def replace(self, source: str, snapshot: Snapshot) -> None:
-        with self.connect() as db:
-            db.execute("DELETE FROM members WHERE source=?", (source,))
-            db.executemany(
+    async def replace(self, source: str, snapshot: Snapshot) -> None:
+        async with self.connect() as db:
+            await db.execute("DELETE FROM members WHERE source=?", (source,))
+            await db.executemany(
                 "INSERT INTO items VALUES (?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
                 (
                     (key, item.model_dump_json())
                     for key, item in (snapshot.folders | snapshot.episodes).items()
                 ),
             )
-            db.executemany(
+            await db.executemany(
                 "INSERT INTO members VALUES (?,?,?,?)",
                 (
                     (source, parent, n, child)
@@ -83,10 +91,10 @@ class Catalog:
                     for n, child in enumerate(dict.fromkeys(children))
                 ),
             )
-            db.execute("UPDATE revisions SET value=value+1")
+            await db.execute("UPDATE revisions SET value=value+1")
 
     @staticmethod
-    def _item(row: tuple[str, str, int | None]) -> Item:
+    def _item(row: aiosqlite.Row) -> Item:
         key, payload, offset = row
         if key.startswith("ep:"):
             episode = Episode.model_validate_json(payload)
@@ -97,37 +105,40 @@ class Catalog:
             )
         return Folder.model_validate_json(payload)
 
-    def get(self, key: str) -> Item:
+    async def get(self, key: str) -> Item:
         if key == "root":
             return Folder(id="root", title="Snipcast")
-        with self.connect() as db:
-            row = db.execute(
+        async with self.connect() as db:
+            async with db.execute(
                 "SELECT i.id, payload, offset_ms FROM items i LEFT JOIN progress USING(id) WHERE i.id=?",
                 (key,),
-            ).fetchone()
+            ) as cursor:
+                row = await cursor.fetchone()
         if row is None:
             raise KeyError(key)
         return self._item(row)
 
-    def browse(self, parent: str, index: int, count: int) -> tuple[int, list[Item]]:
-        with self.connect() as db:
-            db.execute("BEGIN")
-            total = db.execute(
+    async def browse(
+        self, parent: str, index: int, count: int
+    ) -> tuple[int, list[Item]]:
+        async with self.connect() as db:
+            await db.execute("BEGIN")
+            (count_row,) = await db.execute_fetchall(
                 "SELECT count(*) FROM members WHERE parent=?", (parent,)
-            ).fetchone()[0]
-            rows = db.execute(
+            )
+            rows = await db.execute_fetchall(
                 """
                 SELECT i.id, i.payload, p.offset_ms FROM members m JOIN items i ON i.id=m.child
                 LEFT JOIN progress p ON i.id=p.id WHERE parent=?
                 ORDER BY source DESC, ordinal LIMIT ? OFFSET ?
             """,
                 (parent, count, index),
-            ).fetchall()
-        return total, [self._item(row) for row in rows]
+            )
+        return count_row[0], [self._item(row) for row in rows]
 
-    def save_positions(self, updates: Iterable[PlayedItem]) -> None:
-        with self.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
+    async def save_positions(self, updates: Iterable[PlayedItem]) -> None:
+        async with self.connect() as db:
+            await db.execute("BEGIN IMMEDIATE")
             changed = False
             for report in updates:
                 key = report.object_id
@@ -137,10 +148,13 @@ class Catalog:
                     or report.position_ms is None
                 ):
                     continue
-                if not db.execute("SELECT 1 FROM items WHERE id=?", (key,)).fetchone():
-                    continue
+                async with db.execute(
+                    "SELECT 1 FROM items WHERE id=?", (key,)
+                ) as cursor:
+                    if await cursor.fetchone() is None:
+                        continue
                 if report.report_id and report.elapsed_ms is not None:
-                    accepted = db.execute(
+                    async with db.execute(
                         """
                         INSERT INTO playbacks(episode,report,elapsed_ms) VALUES (?,?,?)
                         ON CONFLICT(episode,report) DO UPDATE SET elapsed_ms=excluded.elapsed_ms
@@ -148,20 +162,21 @@ class Catalog:
                             SELECT MAX(sequence) FROM playbacks WHERE episode=excluded.episode)
                     """,
                         (key, report.report_id, report.elapsed_ms),
-                    ).rowcount
-                    if not accepted:
-                        continue
-                updated = db.execute(
+                    ) as cursor:
+                        if not cursor.rowcount:
+                            continue
+                async with db.execute(
                     """
                     INSERT INTO progress VALUES (?,?) ON CONFLICT(id) DO UPDATE SET offset_ms=excluded.offset_ms
                     WHERE offset_ms != excluded.offset_ms
                 """,
                     (key, report.position_ms),
-                )
-                changed |= bool(updated.rowcount)
+                ) as cursor:
+                    changed |= bool(cursor.rowcount)
             if changed:
-                db.execute("UPDATE revisions SET value=value+1")
+                await db.execute("UPDATE revisions SET value=value+1")
 
-    def revision(self) -> str:
-        with self.connect() as db:
-            return str(db.execute("SELECT value FROM revisions").fetchone()[0])
+    async def revision(self) -> str:
+        async with self.connect() as db:
+            (row,) = await db.execute_fetchall("SELECT value FROM revisions")
+            return str(row[0])

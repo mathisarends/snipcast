@@ -91,11 +91,11 @@ class Page(BaseModel):
 
     @classmethod
     def from_result(cls, tool: str, result: CallToolResult) -> Self:
-        if result.isError:
+        if result.is_error:
             raise ValueError(
                 f"Snipd rejected {tool}. Run 'snipcast login' to check account access."
             )
-        raw = result.structuredContent
+        raw = result.structured_content
         if raw is None:
             blocks = [b.text for b in result.content if isinstance(b, TextContent)]
             if len(blocks) != 1:
@@ -121,9 +121,9 @@ class Snipd:
     async def connect(cls, client: ClientSession) -> Self:
         page = await client.list_tools()
         tools = {tool.name: tool for tool in page.tools}
-        while page.nextCursor:
+        while page.next_cursor:
             page = await client.list_tools(
-                params=PaginatedRequestParams(cursor=page.nextCursor)
+                params=PaginatedRequestParams(cursor=page.next_cursor)
             )
             tools.update((tool.name, tool) for tool in page.tools)
         return cls(client, tools)
@@ -134,7 +134,7 @@ class Snipd:
         tool = self.tools.get(name)
         if tool is None:
             raise ValueError(f"Snipd does not advertise {name}")
-        fields = tool.inputSchema.get("properties", {})
+        fields = tool.input_schema.get("properties", {})
         args: dict[str, object] = {}
         if show_id is not None:
             args["show_id"] = show_id

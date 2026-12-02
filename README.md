@@ -36,4 +36,18 @@ Copy `snipcast.example.toml` to `snipcast.toml`. Run `uv run snipcast login` to 
 
 To browse and play episodes directly in the Sonos app, register Snipcast once as a private content service. [Set up the Sonos app](docs/sonos.md)
 
+## Voice control with Cara
+
+Run `uv run snipcast serve` to make the synced library and Sonos playback available over Streamable HTTP at `http://127.0.0.1:8765/mcp`. When Cara runs on the same machine, add the connection to its conversation plugins:
+
+```python
+from harnessed.plugins.mcp import MCP
+
+session_plugins.append(MCP.http("snipcast", url="http://127.0.0.1:8765/mcp"))
+```
+
+For “Play the next episode in my queue in the kitchen”, Cara can read the queue in order with `snipcast_browse_episodes`, find the room with `snipcast_list_rooms`, and pass the episode ID and room name to `snipcast_play_episode`. Browsing also supports favorites and flags episodes without playable audio. Playback resumes at the saved position unless `from_start` is true.
+
+If Cara runs on another machine, bind Snipcast to its LAN address with `--host` and use that address in the URL. Anyone with access to `/mcp` can read the library and start playback. Keep it on your trusted network and restrict any public Sonos reverse proxy to the Sonos endpoints.
+
 [Snipd, feeds and playback progress](docs/snipd.md) · [Docker](docs/docker.md) · [Development](docs/development.md)

@@ -1,5 +1,4 @@
 from fastapi import Request, Response
-from fastapi.concurrency import run_in_threadpool
 from fastapi_canon import APIRouter, Inject
 
 from .. import smapi
@@ -29,10 +28,10 @@ def manifest(request: Request, config: Inject[Config]) -> Manifest:
 
 
 @router.post("/v2.3/report/timePlayed")
-def time_played(
+async def time_played(
     report: PlaybackReport, catalog: Inject[Catalog]
 ) -> PlaybackReportResponse:
-    catalog.save_positions(report.items)
+    await catalog.save_positions(report.items)
     return PlaybackReportResponse(reports=ReportingPreferences())
 
 
@@ -68,8 +67,7 @@ async def soap(request: Request, catalog: Inject[Catalog]) -> SoapResponse:
             .strip()
             .lower()
         )
-        status, xml = await run_in_threadpool(
-            smapi.handle,
+        status, xml = await smapi.handle(
             catalog,
             bytes(body),
             request.headers.get("SOAPAction", ""),
