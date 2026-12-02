@@ -66,15 +66,15 @@ def arguments() -> argparse.ArgumentParser:
     return parser
 
 
-def list_items(catalog: Catalog, folder: str, offset: int, limit: int) -> None:
+async def list_items(catalog: Catalog, folder: str, offset: int, limit: int) -> None:
     if offset < 0 or limit < 1:
         raise ValueError("Use a nonnegative offset and a positive limit.")
-    parent = catalog.get(folder)
+    parent = await catalog.get(folder)
     if not isinstance(parent, Folder):
         raise ValueError(
             "Browse a collection, or use 'snipcast play' with an episode ID."
         )
-    total, items = catalog.browse(folder, offset, limit)
+    total, items = await catalog.browse(folder, offset, limit)
     if not sys.stdout.isatty():
         for item in items:
             print(
@@ -128,7 +128,7 @@ async def run(args: argparse.Namespace, config: Config) -> None:
                 if not room.invisible:
                     print(f"{room.room_name}\t{room.ip}")
         return
-    catalog = Catalog(config.data_dir)
+    catalog = await Catalog.open(config.data_dir)
     if args.command == "sync":
         snapshot = await refresh(catalog, config, rss_only=args.rss_only)
         count = len(snapshot.episodes)
@@ -144,9 +144,9 @@ async def run(args: argparse.Namespace, config: Config) -> None:
                 f"Unmatched episodes: {name} ({show_id}). Check the RSS mapping under [feeds]."
             )
     elif args.command == "browse":
-        list_items(catalog, args.id, args.offset, args.limit)
+        await list_items(catalog, args.id, args.offset, args.limit)
     elif args.command == "play":
-        episode = catalog.get(args.id)
+        episode = await catalog.get(args.id)
         if isinstance(episode, Folder):
             raise ValueError("Choose an episode ID from 'snipcast browse'.")
         async with SonosController() as controller:

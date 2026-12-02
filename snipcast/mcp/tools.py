@@ -1,6 +1,5 @@
 from typing import Annotated, Literal
 
-from fastapi.concurrency import run_in_threadpool
 from fastapi_canon.integrations.mcp import Inject, McpServer
 from fastmcp.exceptions import ToolError
 from pydantic import Field, NonNegativeInt
@@ -22,7 +21,7 @@ async def browse_episodes(
     limit: Annotated[int, Field(ge=1, le=100)] = 20,
 ) -> EpisodePage:
     """List episodes in saved order from the synced Snipd queue or favorites."""
-    total, items = await run_in_threadpool(catalog.browse, collection, offset, limit)
+    total, items = await catalog.browse(collection, offset, limit)
     return EpisodePage(
         total=total,
         episodes=[
@@ -56,7 +55,7 @@ async def start_episode(
     Resume at the saved position unless from_start is true.
     """
     try:
-        episode = await run_in_threadpool(catalog.get, episode_id)
+        episode = await catalog.get(episode_id)
     except KeyError:
         raise ToolError(
             "Unknown episode ID. Choose one from browse_episodes."

@@ -25,19 +25,21 @@ async def test_catalog_snapshots_positions_and_failed_refresh(tmp_path: Path):
     )
     async with httpx.AsyncClient(transport=httpx.MockTransport(rss)) as http:
         snapshot = await rss_snapshot(http, config)
-    catalog = Catalog(tmp_path)
-    catalog.replace("rss", snapshot)
+    catalog = await Catalog.open(tmp_path)
+    await catalog.replace("rss", snapshot)
     key = next(iter(snapshot.episodes))
-    catalog.save_positions([PlayedItem(objectId=key, positionMillis=75000)])
-    catalog.save_positions([PlayedItem(objectId=key, positionMillis=12000)])
-    catalog.replace("rss", snapshot)
+    await catalog.save_positions([PlayedItem(objectId=key, positionMillis=75000)])
+    await catalog.save_positions([PlayedItem(objectId=key, positionMillis=12000)])
+    await catalog.replace("rss", snapshot)
     snipd = Snapshot()
     snipd.folder(Folder(id="queue", title="Queue"), "root")
-    catalog.replace("snipd", snipd)
-    assert [i.id for i in catalog.browse("root", 0, 5)[1]] == ["queue", "feeds"]
+    await catalog.replace("snipd", snipd)
+    _, roots = await catalog.browse("root", 0, 5)
+    assert [i.id for i in roots] == ["queue", "feeds"]
     snapshot.members["feeds"].append("missing")
     with pytest.raises(sqlite3.IntegrityError):
-        catalog.replace("rss", snapshot)
-    assert catalog.browse("feed:lr", 1, 1) == (1, [])
-    item = Catalog(tmp_path).get(key)
+        await catalog.replace("rss", snapshot)
+    assert await catalog.browse("feed:lr", 1, 1) == (1, [])
+    reopened = await Catalog.open(tmp_path)
+    item = await reopened.get(key)
     assert isinstance(item, Episode) and item.position_ms == 12000

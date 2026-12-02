@@ -99,8 +99,8 @@ async def test_mcp_to_sonos_browse_playback_and_resume(tmp_path: Path):
         httpx.AsyncClient(transport=httpx.MockTransport(feed)) as http,
     ):
         snapshot = await snipd_snapshot(await Snipd.connect(mcp.session), http, config)
-    catalog = Catalog(tmp_path)
-    catalog.replace("snipd", snapshot)
+    catalog = await Catalog.open(tmp_path)
+    await catalog.replace("snipd", snapshot)
     transport = httpx.ASGITransport(app=create_app(config))
     async with httpx.AsyncClient(
         transport=transport, base_url="http://bridge"
@@ -176,7 +176,7 @@ async def test_mcp_to_sonos_browse_playback_and_resume(tmp_path: Path):
         commands.append(command[0])
         return httpx2.Response(200, content=b"<Envelope><Body/></Envelope>")
 
-    item = catalog.get("ep:pilot")
+    item = await catalog.get("ep:pilot")
     assert isinstance(item, Episode)
     async with (
         httpx2.AsyncClient(transport=httpx2.MockTransport(av_transport)) as http2,

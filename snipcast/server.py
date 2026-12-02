@@ -9,11 +9,14 @@ from .mcp import mcp_feature
 from .sonos import sonos_feature
 
 
+async def _open_catalog(config: Config) -> Catalog:
+    return await Catalog.open(config.data_dir)
+
+
 def create_app(config: Config) -> FastAPI:
-    catalog = Catalog(config.data_dir)
     provider = Provider(scope=Scope.APP)
     provider.provide(lambda: config, provides=Config)
-    provider.provide(lambda: catalog, provides=Catalog)
+    provider.provide(_open_catalog)
     library = Feature(name="library", providers=[provider])
 
     app = FastAPI(

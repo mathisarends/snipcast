@@ -28,7 +28,8 @@ async def test_voice_tools_over_http(tmp_path: Path, monkeypatch: pytest.MonkeyP
     snapshot.tracks(
         "queue", [episode, episode.model_copy(update={"id": "missing", "audio": None})]
     )
-    Catalog(tmp_path).replace("snipd", snapshot)
+    catalog = await Catalog.open(tmp_path)
+    await catalog.replace("snipd", snapshot)
 
     rooms = SonosSystem(
         groups=(),
