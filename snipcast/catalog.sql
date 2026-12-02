@@ -26,6 +26,11 @@ CREATE TABLE IF NOT EXISTS playbacks (
     UNIQUE (episode, report)
 );
 
+CREATE TABLE IF NOT EXISTS output_episodes (
+    output TEXT PRIMARY KEY,
+    episode TEXT NOT NULL REFERENCES items(id)
+);
+
 CREATE TABLE IF NOT EXISTS revisions (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     value INTEGER NOT NULL

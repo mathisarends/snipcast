@@ -19,14 +19,14 @@ from sonosify import SonosController, SonosifyError
 from .auth import session
 from .catalog import Catalog, Folder
 from .config import Config
-from .playback import play_episode
+from .playback import PlaybackService, select_output
 from .snipd import Snipd
 from .sync import refresh
 
 
 def arguments() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="snipcast", description="Your Snipd podcasts on Sonos."
+        prog="snipcast", description="Your Snipd podcasts on local and Sonos outputs."
     )
     parser.add_argument(
         "--config",
@@ -48,12 +48,22 @@ def arguments() -> argparse.ArgumentParser:
     browse.add_argument("--offset", type=int, default=0)
     browse.add_argument("--limit", type=int, default=30)
     commands.add_parser("speakers", help="Discover Sonos rooms on the local network")
-    play = commands.add_parser("play", help="Play an episode on a Sonos speaker")
+    play = commands.add_parser("play", help="Play an episode locally or on Sonos")
     play.add_argument("id", help="Episode ID from browse")
-    target = play.add_mutually_exclusive_group(required=True)
-    target.add_argument("--room", help="Sonos room name")
-    target.add_argument(
-        "--ip", help="IP address of a standalone speaker or group coordinator"
+    pause = commands.add_parser("pause", help="Pause an output and save its position")
+    for command in (play, pause):
+        target = command.add_mutually_exclusive_group()
+        target.add_argument("--output", help="local, room:NAME or ip:ADDRESS")
+        target.add_argument("--room", help="Sonos room name")
+        target.add_argument(
+            "--ip", help="IP address of a standalone speaker or group coordinator"
+        )
+    switch = commands.add_parser(
+        "switch", help="Continue the current episode on another output"
+    )
+    switch.add_argument("--from", dest="source", required=True, help="Current output")
+    switch.add_argument(
+        "--to", dest="destination", required=True, help="Destination output"
     )
     play.add_argument(
         "--from-start", action="store_true", help="Start at the beginning"
@@ -145,20 +155,28 @@ async def run(args: argparse.Namespace, config: Config) -> None:
             )
     elif args.command == "browse":
         await list_items(catalog, args.id, args.offset, args.limit)
-    elif args.command == "play":
-        episode = await catalog.get(args.id)
-        if isinstance(episode, Folder):
-            raise ValueError("Choose an episode ID from 'snipcast browse'.")
-        async with SonosController() as controller:
-            speaker = await controller.speaker(args.room, ip=args.ip)
-            await play_episode(
-                speaker, episode, 0 if args.from_start else episode.resume_ms
-            )
-        print(f"Playing {episode.title} on {args.room or args.ip}.")
+    elif args.command == "switch":
+        title = await PlaybackService(catalog).switch(args.source, args.destination)
+        print(f"Playing {title} on {args.destination}.")
+    elif args.command in {"play", "pause"}:
+        target = select_output(
+            f"ip:{args.ip}" if args.ip else args.output,
+            args.room,
+            config.default_output,
+        )
+        playback = PlaybackService(catalog)
+        if args.command == "pause":
+            title = await playback.pause(target)
+            print(f"Paused {title} on {target}.")
+        else:
+            title = await playback.play(args.id, target, from_start=args.from_start)
+            print(f"Playing {title} on {target}.")
 
 
 def _error_message(exc: Exception) -> str:
     if isinstance(exc, Timeout):
+        if Path(exc.lock_file).name == "playback.lock":
+            return "Another playback command is still running."
         return "Another sync or login is in progress. Try again when it finishes."
     if isinstance(exc, ExceptionGroup):
         return "; ".join(dict.fromkeys(_error_message(e) for e in exc.exceptions))

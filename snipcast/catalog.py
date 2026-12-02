@@ -163,6 +163,25 @@ class Catalog:
             if changed:
                 await db.execute("UPDATE revisions SET value=value+1")
 
+    async def set_output_episode(self, output: str, episode_id: str) -> None:
+        async with self.connect() as db:
+            await db.execute(
+                "INSERT INTO output_episodes VALUES (?,?) "
+                "ON CONFLICT(output) DO UPDATE SET episode=excluded.episode",
+                (output, episode_id),
+            )
+
+    async def output_episode(self, output: str) -> Episode:
+        async with self.connect() as db:
+            async with db.execute(
+                "SELECT payload FROM output_episodes JOIN items ON items.id=episode WHERE output=?",
+                (output,),
+            ) as cursor:
+                row = await cursor.fetchone()
+        if row is None:
+            raise ValueError("Start an episode on this output with Snipcast first.")
+        return Episode.model_validate_json(row[0])
+
     async def revision(self) -> str:
         async with self.connect() as db:
             (row,) = await db.execute_fetchall("SELECT value FROM revisions")
