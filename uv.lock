@@ -380,16 +380,16 @@ wheels = [
 
 [[package]]
 name = "fastapi-canon"
-version = "0.31.0"
+version = "0.36.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "dishka" },
     { name = "fastapi" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4a/cd/a13d964050dd7a4456c36f10439a80f746d7d45fcc9495e4a33f5b3bcd0c/fastapi_canon-0.31.0.tar.gz", hash = "sha256:647bb8c717f02a24f555f4685421f641a47d0596ff5abc0ad2d8fa5c804a4839", size = 489923, upload-time = "2026-12-02T00:38:14.155Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b6/69/f5aceaf82d4aec4ee53df65e8c48f13d996a447fa95d30df069f19bd634f/fastapi_canon-0.36.0.tar.gz", hash = "sha256:0686ae0ef958d9c2b5c81c9a565ca5181bc392aceb7963b558609087393cd102", size = 527854, upload-time = "2026-12-12T21:28:26.155Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6a/d2/30092fb44c9710266dc788830415f7dceb7509f8f9050ca76d3a8a728c57/fastapi_canon-0.31.0-py3-none-any.whl", hash = "sha256:6360e4cb2b913513365b46db25a96d44bdcb2ea0e681053c3c1ac859ad2ddd29", size = 569382, upload-time = "2026-12-02T00:38:12.694Z" },
+    { url = "https://files.pythonhosted.org/packages/51/01/36c636f2de04631261a856f09b77541dc30094ec9dc48184e95e7f2eebe5/fastapi_canon-0.36.0-py3-none-any.whl", hash = "sha256:3bea85a747a16072a5e33fa30c9acfd35479a361810fc94dd2d7b8097aa01fc5", size = 616669, upload-time = "2026-12-12T21:28:24.516Z" },
 ]
 
 [package.optional-dependencies]
@@ -1182,6 +1182,15 @@ wheels = [
 ]
 
 [[package]]
+name = "ruamel-yaml"
+version = "0.19.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c7/3b/ebda527b56beb90cb7652cb1c7e4f91f48649fbcd8d2eb2fb6e77cd3329b/ruamel_yaml-0.19.1.tar.gz", hash = "sha256:53eb66cd27849eff968ebf8f0bf61f46cdac2da1d1f3576dd4ccee9b25c31993", size = 142709, upload-time = "2026-01-02T16:50:31.84Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b8/0c/51f6841f1d84f404f92463fc2b1ba0da357ca1e3db6b7fbda26956c3b82a/ruamel_yaml-0.19.1-py3-none-any.whl", hash = "sha256:27592957fedf6e0b62f281e96effd28043345e0e66001f97683aa9a40c667c93", size = 118102, upload-time = "2026-01-02T16:50:29.201Z" },
+]
+
+[[package]]
 name = "ruff"
 version = "0.17.6"
 source = { registry = "https://pypi.org/simple" }
@@ -1204,6 +1213,28 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/2e/09/28329441dfa2c463e2d377a69d4ebbe4d51665e9dbd49fb421f3bc80d775/ruff-0.17.6-py3-none-win32.whl", hash = "sha256:c2f4af6670b7a0501904e881bb3f1f24bd0d964dec1eedbd85f0eb73786e1128", size = 9966266, upload-time = "2026-11-19T15:56:21.581Z" },
     { url = "https://files.pythonhosted.org/packages/4b/9d/18ba9730addfc7554c70d6f171fb8dc2c08e774d9fb2b98e7946ef845c59/ruff-0.17.6-py3-none-win_amd64.whl", hash = "sha256:9cd2fd9923e9806b8b6b67a3469e2258e84bd4d21e45d5a1a690afdfb9c8e57d", size = 10365847, upload-time = "2026-11-19T15:56:23.582Z" },
     { url = "https://files.pythonhosted.org/packages/70/8a/59c33e2a64a4f9672f7f842a0dc522915cfbbaffd13d37d0cec57d1c5c5d/ruff-0.17.6-py3-none-win_arm64.whl", hash = "sha256:d8b14e1473dc86ab9069cf7a2ba5041dc012f59110201844ed04cfddf07055a0", size = 9926224, upload-time = "2026-11-19T15:56:25.269Z" },
+]
+
+[[package]]
+name = "smelt-cli"
+version = "0.24.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "packaging" },
+    { name = "pydantic" },
+    { name = "pydantic-core" },
+    { name = "pyyaml" },
+    { name = "ruamel-yaml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b7/dd/804a2e357cdb4e5ec76b5de63357598cd6434ec15fe601995f8bd6d19909/smelt_cli-0.24.0.tar.gz", hash = "sha256:a8cb700d6ff8f0f348fd717a16a6f966e03e055aa3ae715ba5ef0cbddf5ca306", size = 1953667, upload-time = "2026-12-12T18:22:09.769Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b6/5d/b98e7cc67de32ff71a17c60423ac307060b2b830a11c49f349c45c4cfddc/smelt_cli-0.24.0-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:07bfd2d35346f28f39ca9e6504f706582c232be0fcacffa879f6e989a3f87b85", size = 5642449, upload-time = "2026-12-12T18:21:58.569Z" },
+    { url = "https://files.pythonhosted.org/packages/a2/77/3badcc5e97a25d70120dae498ff427fdaf188ba5c4bc0482a17d342fd5a4/smelt_cli-0.24.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:bb7918863bfbb22fcc66316ff5d040988a3d5ccf6cd9becd74d7a81a3a38bb4b", size = 5326274, upload-time = "2026-12-12T18:22:00.45Z" },
+    { url = "https://files.pythonhosted.org/packages/73/d3/3d6c275a8923415df79648be3d4d80ab0b0c0c4d0c17014fd796206eefe3/smelt_cli-0.24.0-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:67d7e40fdb892ddee08b051545ecdb02c91ff47a5acfe232488cb9588215bbd7", size = 5411009, upload-time = "2026-12-12T18:22:01.894Z" },
+    { url = "https://files.pythonhosted.org/packages/02/70/8365c9388942c9ad16d29c0d7a121f7b01f3b6721a29daac1aef7ad86fa2/smelt_cli-0.24.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:f6efe4566767f111d2dfdf6c5f982ad41ece19e32b20ec25df98553da66a7f0b", size = 5763622, upload-time = "2026-12-12T18:22:03.382Z" },
+    { url = "https://files.pythonhosted.org/packages/40/34/3bc5cb3b564541ac29714769176448e02129e1fddf61444a2350334ae715/smelt_cli-0.24.0-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:06eeda20963983d6a2947964f649e31b1ba09a2a104de1a70ce586b62b0722f6", size = 5418897, upload-time = "2026-12-12T18:22:04.885Z" },
+    { url = "https://files.pythonhosted.org/packages/92/9e/80a9e97b74fc74721e09413720bfa54953cbf9a1aab5478d25a7ad260b35/smelt_cli-0.24.0-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:02f2a7bcb827939e10029ea8293fd8f2a66f1acd84068a4ebed41ace274e54fa", size = 5853216, upload-time = "2026-12-12T18:22:06.33Z" },
+    { url = "https://files.pythonhosted.org/packages/a8/04/afef9e32336dcefa388c3368d41d339400304e1b3a6ac182decc37f80fb9/smelt_cli-0.24.0-py3-none-win_amd64.whl", hash = "sha256:29088f0fce4f0dadd38ab96954511f857dddd49c84c08472134b9d3f01b5f0f4", size = 6014842, upload-time = "2026-12-12T18:22:07.997Z" },
 ]
 
 [[package]]
@@ -1233,6 +1264,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
+    { name = "smelt-cli" },
     { name = "ty" },
 ]
 
@@ -1242,7 +1274,7 @@ requires-dist = [
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "dishka", specifier = ">=1.10.1,<2" },
     { name = "fastapi", specifier = ">=0.121,<1" },
-    { name = "fastapi-canon", extras = ["mcp"], specifier = ">=0.31.0" },
+    { name = "fastapi-canon", extras = ["mcp"], specifier = ">=0.36.0" },
     { name = "filelock", specifier = ">=3.17" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "httpx2", specifier = ">=2.17.0" },
@@ -1260,6 +1292,7 @@ dev = [
     { name = "pytest", specifier = ">=9" },
     { name = "pytest-asyncio", specifier = ">=1" },
     { name = "ruff", specifier = ">=0.15" },
+    { name = "smelt-cli", specifier = ">=0.24.0" },
     { name = "ty", specifier = ">=0.0.30" },
 ]
 
