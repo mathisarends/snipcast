@@ -57,7 +57,15 @@ class Credentials:
         expiry = (
             time.time() + tokens.expires_in if tokens.expires_in is not None else None
         )
-        self._save("tokens.json", StoredToken(**tokens.model_dump(), expires_at=expiry))
+        stored = StoredToken(
+            access_token=tokens.access_token,
+            token_type=tokens.token_type,
+            expires_in=tokens.expires_in,
+            refresh_token=tokens.refresh_token,
+            scope=tokens.scope,
+            expires_at=expiry,
+        )
+        self._save("tokens.json", stored)
 
     def restore_metadata(
         self, provider: OAuthClientProvider, token: StoredToken
@@ -83,20 +91,20 @@ class Credentials:
 
 class Login:
     def __init__(self, interactive: bool) -> None:
-        self.interactive = interactive
-        self.server: asyncio.Server | None = None
-        self.result: asyncio.Future[AuthorizationCodeResult] = (
+        self._interactive = interactive
+        self._server: asyncio.Server | None = None
+        self._result: asyncio.Future[AuthorizationCodeResult] = (
             asyncio.get_running_loop().create_future()
         )
-        self.expected_state = ""
+        self._expected_state = ""
 
     async def open(self, url: str) -> None:
-        if not self.interactive:
+        if not self._interactive:
             raise ValueError("Sign in first with 'snipcast login'.")
         # Discovery advertises both Snipd scopes. Request only library read access.
         authorize = httpx2.URL(url).copy_set_param("scope", "snipd:read")
-        self.expected_state = authorize.params["state"]
-        self.server = await asyncio.start_server(
+        self._expected_state = authorize.params["state"]
+        self._server = await asyncio.start_server(
             self._receive, "127.0.0.1", urlsplit(CALLBACK).port
         )
         print(
@@ -119,14 +127,16 @@ class Login:
             accepted = (
                 path is not None
                 and path.path == "/callback"
-                and self.expected_state == state
-                and not self.result.done()
+                and self._expected_state == state
+                and not self._result.done()
             )
             if accepted and ("code" in query or "error" in query):
                 if "error" in query:
-                    self.result.set_exception(ValueError("Snipd sign-in was declined."))
+                    self._result.set_exception(
+                        ValueError("Snipd sign-in was declined.")
+                    )
                 else:
-                    self.result.set_result(
+                    self._result.set_result(
                         AuthorizationCodeResult(
                             code=query["code"][0],
                             state=state,
@@ -146,12 +156,12 @@ class Login:
             writer.close()
 
     async def callback(self) -> AuthorizationCodeResult:
-        return await asyncio.wait_for(self.result, 300)
+        return await asyncio.wait_for(self._result, 300)
 
     async def close(self) -> None:
-        if self.server:
-            self.server.close()
-            await self.server.wait_closed()
+        if self._server:
+            self._server.close()
+            await self._server.wait_closed()
 
 
 @asynccontextmanager

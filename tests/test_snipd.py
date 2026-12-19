@@ -64,11 +64,11 @@ async def test_token_storage_and_unattended_sync(tmp_path: Path):
             pytest.fail("Unauthenticated sync should fail before connecting")
     credentials = Credentials(tmp_path)
     await credentials.set_tokens(OAuthToken(access_token="first"))
-    refreshed = OAuthToken(access_token="second", refresh_token="replacement")
+    refreshed = OAuthToken(
+        access_token="second", refresh_token="replacement", scope="snipd:read"
+    )
     await credentials.set_tokens(refreshed)
     stored = await credentials.get_tokens()
-    assert (
-        stored
-        and stored.access_token == "second"
-        and stored.refresh_token == "replacement"
-    )
+    assert stored is not None
+    assert stored.model_dump(exclude={"expires_at"}) == refreshed.model_dump()
+    assert stored.expires_at is None

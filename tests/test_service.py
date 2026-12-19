@@ -23,12 +23,21 @@ def test_sonos_http_contract(tmp_path: Path):
     app = create_app(Config(data_dir=tmp_path))
     assert not check_app(app).has_errors
     paths = app.openapi()["paths"]
+    manifest = paths["/manifest"]["get"]
+    assert manifest["operationId"] == "manifest"
+    assert manifest["responses"]["200"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/Manifest"
+    }
     soap = paths["/smapi"]["post"]
+    assert soap["operationId"] == "soap"
     assert "text/xml" in soap["requestBody"]["content"]
     for status in ("200", "500"):
         assert set(soap["responses"][status]["content"]) == {"text/xml"}
     reporting = paths["/v2.3/report/timePlayed"]["post"]
-    assert "application/json" in reporting["responses"]["200"]["content"]
+    assert reporting["operationId"] == "time_played"
+    assert reporting["responses"]["200"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/PlaybackReportResponse"
+    }
 
 
 async def call(client: httpx.AsyncClient, method: str, **fields: str) -> ET.Element:

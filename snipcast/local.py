@@ -3,31 +3,38 @@
 import asyncio
 import hashlib
 import json
+import math
 import os
 import subprocess
 import sys
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
-from typing import Any
+
+from pydantic import JsonValue
 
 
 class LocalOutput:
     identity = "local"
 
     def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
-        self.reader = reader
-        self.writer = writer
+        self._reader = reader
+        self._writer = writer
 
-    async def _message(self) -> dict[str, Any]:
-        line = await self.reader.readline()
+    async def _message(self) -> dict[str, JsonValue]:
+        line = await self._reader.readline()
         if not line:
             raise ConnectionError("The local mpv player disconnected.")
-        return json.loads(line)
+        message = json.loads(line)
+        if not isinstance(message, dict):
+            raise ValueError("Expected a JSON object from the local mpv player.")
+        return message
 
-    async def _command(self, *args: object, wait_for_playback: bool = False) -> Any:
-        self.writer.write(json.dumps({"command": args}).encode() + b"\n")
-        await self.writer.drain()
+    async def _command(
+        self, *args: object, wait_for_playback: bool = False
+    ) -> JsonValue:
+        self._writer.write(json.dumps({"command": args}).encode() + b"\n")
+        await self._writer.drain()
         # mpv acknowledges loadfile independently of media loading. Events can
         # arrive on either side of the command reply on the same connection.
         acknowledged = started = restarted = False
@@ -80,7 +87,16 @@ class LocalOutput:
     async def position(self) -> tuple[str, int]:
         url = await self._command("get_property", "path")
         seconds = await self._command("get_property", "time-pos")
-        return url, int(seconds * 1000)
+        if (
+            not isinstance(url, str)
+            or isinstance(seconds, bool)
+            or not isinstance(seconds, (int, float))
+        ):
+            raise ValueError("Invalid playback position from the local mpv player.")
+        milliseconds = seconds * 1000
+        if isinstance(milliseconds, float) and not math.isfinite(milliseconds):
+            raise ValueError("Invalid playback position from the local mpv player.")
+        return url, int(milliseconds)
 
     async def pause(self) -> None:
         await self._command("set_property", "pause", True)

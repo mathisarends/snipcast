@@ -28,13 +28,13 @@ class SearchResults(BaseModel):
 
 class FeedDirectory:
     def __init__(self, http: httpx.AsyncClient) -> None:
-        self.http = http
-        self.next_lookup = 0.0
+        self._http = http
+        self._next_lookup = 0.0
 
     async def find(self, title: str) -> AnyHttpUrl | None:
-        await asyncio.sleep(max(0, self.next_lookup - monotonic()))
-        self.next_lookup = monotonic() + 3.1
-        response = await self.http.get(
+        await asyncio.sleep(max(0, self._next_lookup - monotonic()))
+        self._next_lookup = monotonic() + 3.1
+        response = await self._http.get(
             "https://itunes.apple.com/search",
             params={
                 "term": title,

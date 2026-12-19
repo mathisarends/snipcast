@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -102,3 +103,29 @@ async def test_mpv_waits_for_playback_and_checks_seek(reply_first: bool):
     with pytest.raises(ValueError, match="playback position"):
         await local.play(URL, "Pilot", 42000)
     assert b'"stop"' in writer.write.call_args.args[0]
+
+
+async def test_mpv_reads_fractional_seconds_as_milliseconds():
+    reader = asyncio.StreamReader()
+    reader.feed_data(b'{"error":"success","data":"https://example.org/episode.mp3"}\n')
+    reader.feed_data(b'{"error":"success","data":18.25}\n')
+    local = LocalOutput(reader, MagicMock(spec=asyncio.StreamWriter))
+    assert await local.position() == (URL, 18250)
+
+
+@pytest.mark.parametrize("seconds", [None, False, "12", 1e308])
+async def test_mpv_rejects_invalid_positions(seconds):
+    reader = asyncio.StreamReader()
+    reader.feed_data(b'{"error":"success","data":"https://example.org/episode.mp3"}\n')
+    reader.feed_data(json.dumps({"error": "success", "data": seconds}).encode() + b"\n")
+    local = LocalOutput(reader, MagicMock(spec=asyncio.StreamWriter))
+    with pytest.raises(ValueError, match="Invalid playback position"):
+        await local.position()
+
+
+async def test_mpv_rejects_non_object_messages():
+    reader = asyncio.StreamReader()
+    reader.feed_data(b"[]\n")
+    local = LocalOutput(reader, MagicMock(spec=asyncio.StreamWriter))
+    with pytest.raises(ValueError, match="JSON object"):
+        await local.pause()

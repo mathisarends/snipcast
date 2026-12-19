@@ -1,5 +1,5 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.24.0/smelt.schema.json
-version: 2
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.27.0/smelt.schema.json
+version: 4
 
 project:
   source_roots: [.]
@@ -8,6 +8,18 @@ project:
 
 architecture:
   composition_root: [snipcast.cli, snipcast.server]
+  packages:
+    snipcast:
+      match: snipcast
+      public_symbols:
+        - names: [auth.Credentials.get_client_info, auth.Credentials.set_client_info]
+          reason: The MCP OAuth provider calls these methods through its token storage protocol.
+        - names: [cli.arguments, cli.run]
+          reason: Callers can parse and run CLI commands inside an existing event loop.
+        - names: [feeds.parse_feed]
+          reason: Callers can parse RSS bytes without fetching the feed over HTTP.
+        - names: [sync.rss_snapshot, sync.snipd_snapshot]
+          reason: Callers can build snapshots with their own clients before writing to the catalog.
   import_graph:
     cycles: [modules]
   layers:
@@ -32,68 +44,77 @@ architecture:
       may_depend_on: [models, adapters, services]
 
 rules:
+  api/deep-reexport: on
+  api/foreign-reexport: on
+  api/misplaced-dunder-all: on
+  api/prefer-facade-import: on
+  api/reexport-convention: on
+  api/reexport-only-module: on
   architecture/import-cycle: on
   architecture/unclassified-module: on
   architecture/uncovered-source: on
-  complexity/excess-attribute-depth: on
   complexity/duplicate-function: on
-  complexity/forbidden-nested-conditional: on
-  complexity/excess-constructor-decisions: on
   complexity/duplicate-parameter-group: on
+  complexity/excess-attribute-depth: on
+  complexity/excess-constructor-decisions: on
   complexity/excess-constructor-parameters: on
-  frameworks/prefer-secret-type: on
-  frameworks/redundant-dishka-provider: on
-  frameworks/fastapi-canon-wire-model-in-router: on
-  frameworks/fastapi-canon-error-in-router: on
-  frameworks/prefer-pydantic-model: on
+  complexity/excess-module-imports: on
+  complexity/excess-private-definitions: on
+  complexity/forbidden-generator-unpacking: on
+  complexity/forbidden-nested-conditional: on
+  complexity/unused-definition: on
+  dishka/redundant-provider: on
+  fastapi/missing-route-contract: on
+  fastapi/redundant-router-name: on
+  fastapi-canon/contract-in-router: on
   idioms/bundled-instance-assignment: on
-  idioms/redundant-name-alias: on
+  idioms/conditional-dict-unpacking: on
   idioms/duplicate-narrowing-assert: on
+  idioms/fallback-on-falsy-value: on
   idioms/loop-invariant-collection: on
   idioms/redundant-getattr: on
-  idioms/conditional-dict-unpacking: on
-  idioms/implicit-keyword-arguments: on
-  imports/excess-module-imports: on
-  imports/prefer-package-import: on
-  layout/misplaced-private-constant: on
-  layout/redundant-module-name: on
-  layout/reexport-only-module: on
+  idioms/redundant-name-alias: on
   layout/misplaced-module-logger: on
+  layout/misplaced-private-constant: on
   layout/redundant-comment: on
+  layout/redundant-module-name: on
   meta/missing-tool-suppression-reason: on
-  modeling/redundant-str-enum-value: on
-  modeling/forbidden-class-affix: on
-  modeling/prefer-str-enum-discriminator: on
-  modeling/str-enum-value-convention: on
+  meta/unused-allowance: on
+  modeling/anonymous-dict-return: on
   modeling/dataclass-field-mutation: on
   modeling/duplicate-class-name: on
+  modeling/forbidden-class-affix: on
   modeling/mutable-field-in-frozen-dataclass: on
   modeling/parallel-record-fields: on
   modeling/prefer-error-name: on
-  tests/private-access: on
-  tests/missing-outcome-check: on
-  tests/vacuous-assertion: on
-  tests/unbounded-wait: on
-  tests/missing-await-assertion: on
-  tests/nondeterministic-data: on
-  tests/missing-skip-reason: on
+  modeling/prefer-str-enum-discriminator: on
+  modeling/redundant-str-enum-value: on
+  modeling/str-enum-value-convention: on
+  pydantic/prefer-model: on
+  pydantic/prefer-secret-type: on
   tests/duplicate-test-double: on
+  tests/echoed-expectation: on
+  tests/elapsed-time-assertion: on
+  tests/fixture-shadowing: on
+  tests/missing-await-assertion: on
   tests/missing-mock-spec: on
-  tests/duplicate-fixture-name: on
+  tests/missing-outcome-check: on
+  tests/missing-skip-reason: on
+  tests/nondeterministic-data: on
   tests/parameter-dependent-branch: on
-  typing/implicit-optional-default: on
+  tests/private-access: on
+  tests/real-time-wait: on
+  tests/stubbed-subject: on
+  tests/unbounded-wait: on
+  tests/vacuous-assertion: on
   typing/deprecated-async-contextmanager-return: on
   typing/duplicate-literal-type: on
-  typing/prefer-deferred-annotations: on
+  typing/implicit-keyword-contract: on
+  typing/literal-duplicates-enum: on
   typing/prefer-inline-type-parameters: on
-  typing/anonymous-dict-type: on
-  typing/duplicate-enum-literal: on
-  typing/unstructured-kwargs: on
-  visibility/misplaced-dunder-all: on
+  typing/prefer-unquoted-annotations: on
+  typing/untyped-dict-field: on
+  typing/untyped-dict-return: on
   visibility/foreign-private-access: on
+  visibility/prefer-private-symbol: on
   visibility/redundant-private-delegate: on
-  visibility/excess-private-definitions: on
-  visibility/reexport-convention: on
-  visibility/test-only-public-attribute: on
-  visibility/deep-package-reexport: on
-  visibility/foreign-package-reexport: on
