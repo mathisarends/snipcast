@@ -113,6 +113,8 @@ rules:
   typing/literal-duplicates-enum: on
   typing/prefer-inline-type-parameters: on
   typing/prefer-unquoted-annotations: on
+  typing/untyped-dict-field: on
+  typing/untyped-dict-return: on
   visibility/foreign-private-access: on
   visibility/prefer-private-symbol: on
   visibility/redundant-private-delegate: on

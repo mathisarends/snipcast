@@ -10,6 +10,7 @@ from pydantic import (
     AnyHttpUrl,
     BaseModel,
     Field,
+    JsonValue,
     NonNegativeFloat,
     NonNegativeInt,
 )
@@ -71,7 +72,7 @@ class RemoteShow(BaseModel):
 
 
 class Page(BaseModel):
-    items: list[dict[str, object]] = Field(
+    items: list[dict[str, JsonValue]] = Field(
         validation_alias=AliasChoices(
             "items",
             "episodes",
@@ -130,7 +131,7 @@ class Snipd:
 
     async def _rows(
         self, name: str, *, maximum: int | None = None, show_id: str | None = None
-    ) -> AsyncIterator[dict[str, object]]:
+    ) -> AsyncIterator[dict[str, JsonValue]]:
         tool = self.tools.get(name)
         if tool is None:
             raise ValueError(f"Snipd does not advertise {name}")
