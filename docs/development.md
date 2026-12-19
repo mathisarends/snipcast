@@ -2,13 +2,17 @@
 
 Snipcast uses [FastAPI Canon](https://github.com/mathisarends/fastapi-canon) to register the Sonos endpoints and MCP tools as separate features. Canon checks the Sonos HTTP contracts at startup. The manifest and playback reporting endpoints use Pydantic models for JSON. The SMAPI endpoint returns SOAP responses and faults as XML.
 
-[Smelt](https://github.com/mathisarends/smelt) checks imports, FastAPI Canon router conventions and tests. When adding a module, check its layer with `uv run smelt context snipcast/path.py`. If no existing package prefix covers it, add the module to the appropriate layer in [smelt.yml](../smelt.yml).
+[Smelt](https://github.com/mathisarends/smelt) checks layer boundaries, public names, JSON types and tests. It also checks that each Sonos route declares its operation ID, status and response model. For SOAP, `response_model=None` leaves the XML body to `SoapResponse`.
+
+Use `uv run --locked smelt context snipcast/path.py --guide` to see the rules for a module. If no existing package prefix covers a new module, add it to the appropriate layer in [smelt.yml](../smelt.yml).
+
+To review new findings on your branch, run `uv run --locked smelt check --changed --base origin/main --fail-on warning`. The [Smelt workflow](../.github/workflows/smelt.yml) checks the entire project on pull requests and pushes to `main`. Warnings and errors fail the check.
 
 Run the development checks locally with `uv`.
 
 ```sh
 uv run pytest -q
-uv run smelt check --fail-on warning
+uv run --locked smelt check --fail-on warning
 uv run ty check
 uv run ruff check
 uv run ruff format --check
