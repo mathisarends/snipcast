@@ -9,7 +9,7 @@ from pydantic import AnyHttpUrl, ValidationError
 
 from .models import Audio, Episode, Show
 
-ITUNES = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
+_ITUNES = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
 
 
 def _http_url(base: str, value: str | None) -> AnyHttpUrl | None:
@@ -45,7 +45,7 @@ def parse_feed(content: bytes, show_id: str, url: str) -> tuple[Show, list[Episo
     channel = fromstring(content).find("channel")
     if channel is None:
         raise ValueError(f"No RSS channel for show {show_id}")
-    channel_cover = channel.find(f"{ITUNES}image")
+    channel_cover = channel.find(f"{_ITUNES}image")
     show = Show(
         id=show_id,
         title=channel.findtext("title") or show_id,
@@ -69,7 +69,7 @@ def parse_feed(content: bytes, show_id: str, url: str) -> tuple[Show, list[Episo
             continue
         guid = item.findtext("guid") or str(media_url)
         key = hashlib.sha256(f"{show.id}\0{guid}".encode()).hexdigest()
-        cover = item.find(f"{ITUNES}image")
+        cover = item.find(f"{_ITUNES}image")
         episodes.setdefault(
             key,
             Episode(
@@ -80,7 +80,7 @@ def parse_feed(content: bytes, show_id: str, url: str) -> tuple[Show, list[Episo
                 show_title=show.title,
                 audio=Audio(url=media_url, mime_type=mime),
                 released=_date(item.findtext("pubDate")),
-                duration_seconds=_seconds(item.findtext(f"{ITUNES}duration")),
+                duration_seconds=_seconds(item.findtext(f"{_ITUNES}duration")),
                 summary=item.findtext("description") or "",
                 image=(_http_url(url, cover.get("href")) if cover is not None else None)
                 or show.image,

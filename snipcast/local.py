@@ -16,18 +16,18 @@ class LocalOutput:
     identity = "local"
 
     def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
-        self.reader = reader
-        self.writer = writer
+        self._reader = reader
+        self._writer = writer
 
     async def _message(self) -> dict[str, Any]:
-        line = await self.reader.readline()
+        line = await self._reader.readline()
         if not line:
             raise ConnectionError("The local mpv player disconnected.")
         return json.loads(line)
 
     async def _command(self, *args: object, wait_for_playback: bool = False) -> Any:
-        self.writer.write(json.dumps({"command": args}).encode() + b"\n")
-        await self.writer.drain()
+        self._writer.write(json.dumps({"command": args}).encode() + b"\n")
+        await self._writer.drain()
         # mpv acknowledges loadfile independently of media loading. Events can
         # arrive on either side of the command reply on the same connection.
         acknowledged = started = restarted = False

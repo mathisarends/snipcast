@@ -33,9 +33,9 @@ def select_output(output: str | None, room: str | None, default: str | None) -> 
 
 class PlaybackService:
     def __init__(self, catalog: Catalog):
-        self.catalog = catalog
+        self._catalog = catalog
         self.directory = catalog.path.parent
-        self.lock = AsyncFileLock(self.directory / "playback.lock", timeout=45)
+        self._lock = AsyncFileLock(self.directory / "playback.lock", timeout=45)
 
     @asynccontextmanager
     async def _open(
@@ -54,38 +54,38 @@ class PlaybackService:
     async def play(
         self, episode_id: str, target: str, *, from_start: bool = False
     ) -> str:
-        async with self.lock:
-            item = await self.catalog.get(episode_id)
+        async with self._lock:
+            item = await self._catalog.get(episode_id)
             if not isinstance(item, Episode):
                 raise ValueError("Choose an episode ID from the library.")
             url = item.require_audio_url()
             async with self._open(target, launch=True) as output:
                 await output.play(url, item.title, 0 if from_start else item.resume_ms)
-                await self.catalog.set_output_episode(output.identity, episode_id)
+                await self._catalog.set_output_episode(output.identity, episode_id)
         return item.title
 
     async def _current(self, output: PlaybackOutput) -> tuple[Episode, str, int]:
-        episode = await self.catalog.output_episode(output.identity)
+        episode = await self._catalog.output_episode(output.identity)
         url, position = await output.position()
         if url != episode.require_audio_url():
             raise ValueError("The source has changed to another track.")
         return episode, url, position
 
     async def pause(self, target: str) -> str:
-        async with self.lock, self._open(target) as output:
+        async with self._lock, self._open(target) as output:
             episode, _, position = await self._current(output)
             await output.pause()
             await self._save(episode, position)
             return episode.title
 
     async def switch(self, source: str, target: str) -> str:
-        async with self.lock, self._open(source) as origin:
+        async with self._lock, self._open(source) as origin:
             episode, url, position = await self._current(origin)
             async with self._open(target, launch=True) as destination:
                 if origin.identity == destination.identity:
                     raise ValueError("Both targets refer to the same output.")
                 await destination.play(url, episode.title, position)
-                await self.catalog.set_output_episode(
+                await self._catalog.set_output_episode(
                     destination.identity, f"ep:{episode.id}"
                 )
                 if (await origin.position())[0] != url:
@@ -97,6 +97,6 @@ class PlaybackService:
         return episode.title
 
     async def _save(self, episode: Episode, position: int) -> None:
-        await self.catalog.save_positions(
+        await self._catalog.save_positions(
             [PlayedItem(objectId=f"ep:{episode.id}", positionMillis=position)]
         )

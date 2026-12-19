@@ -21,13 +21,20 @@ router = APIRouter()
 XML_CONTENT = {"text/xml": {"schema": {"type": "string"}}}
 
 
-@router.get("/manifest")
+@router.get(
+    "/manifest", operation_id="manifest", status_code=200, response_model=Manifest
+)
 def manifest(request: Request, config: Inject[Config]) -> Manifest:
     base = str(config.public_url or request.base_url).rstrip("/")
     return Manifest(endpoints=[ReportingEndpoint(uri=f"{base}/v2.3/report")])
 
 
-@router.post("/v2.3/report/timePlayed")
+@router.post(
+    "/v2.3/report/timePlayed",
+    operation_id="time_played",
+    status_code=200,
+    response_model=PlaybackReportResponse,
+)
 async def time_played(
     report: PlaybackReport, catalog: Inject[Catalog]
 ) -> PlaybackReportResponse:
@@ -37,6 +44,9 @@ async def time_played(
 
 @router.post(
     "/smapi",
+    operation_id="soap",
+    status_code=200,
+    response_model=None,
     response_class=SoapResponse,
     openapi_extra={
         "parameters": [

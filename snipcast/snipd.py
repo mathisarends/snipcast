@@ -114,7 +114,7 @@ class Page(BaseModel):
 
 class Snipd:
     def __init__(self, client: ClientSession, tools: dict[str, Tool]) -> None:
-        self.client = client
+        self._client = client
         self.tools = tools
 
     @classmethod
@@ -128,7 +128,7 @@ class Snipd:
             tools.update((tool.name, tool) for tool in page.tools)
         return cls(client, tools)
 
-    async def rows(
+    async def _rows(
         self, name: str, *, maximum: int | None = None, show_id: str | None = None
     ) -> AsyncIterator[dict[str, object]]:
         tool = self.tools.get(name)
@@ -148,7 +148,7 @@ class Snipd:
                 args["limit"] = size
             if "offset" in fields:
                 args["offset"] = offset
-            page = Page.from_result(name, await self.client.call_tool(name, args))
+            page = Page.from_result(name, await self._client.call_tool(name, args))
             for row in page.items:
                 yield row
                 returned += 1
@@ -172,7 +172,7 @@ class Snipd:
         self, name: str, *, maximum: int | None = None, show_id: str | None = None
     ) -> list[Episode]:
         episodes = []
-        async for row in self.rows(name, maximum=maximum, show_id=show_id):
+        async for row in self._rows(name, maximum=maximum, show_id=show_id):
             nested = row.get("episode")
             fields = {**nested, **row} if isinstance(nested, dict) else row
             episodes.append(RemoteEpisode.model_validate(fields).episode())
@@ -181,5 +181,5 @@ class Snipd:
     async def shows(self) -> list[Show]:
         return [
             RemoteShow.model_validate(row).show()
-            async for row in self.rows("followed_shows_list")
+            async for row in self._rows("followed_shows_list")
         ]
