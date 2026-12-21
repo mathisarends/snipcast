@@ -6,11 +6,15 @@
 
 You can also set any option through an environment variable with the `SNIPCAST_` prefix, such as `SNIPCAST_REFRESH_MINUTES=0`. Values in the selected TOML file take precedence.
 
-Snipcast imports your entire queue and all your favorites. For podcasts you follow, `episodes_per_show` sets how many episodes to import per show. The service refreshes your library at startup and every 30 minutes by default. Run `uv run snipcast sync` to refresh it at any time. If an import is interrupted, the last complete catalog stays available. To refresh only the configured RSS feeds, run `uv run snipcast sync --rss-only`.
+Snipcast imports your entire queue and all your favorites. For podcasts you follow, `episodes_per_show` sets how many episodes to import per show. The service refreshes your library at startup and every 30 minutes by default.
+
+Run `uv run snipcast sync` to refresh it at any time. If an import is interrupted, the last complete catalog stays available. To refresh only the configured RSS feeds, run `uv run snipcast sync --rss-only`.
 
 ## If an episode is missing audio
 
-The import prints the show name and Snipd show ID. Under `[feeds]`, add the show ID as the key and the RSS feed URL as its value, then sync again. This mapping takes precedence over feed discovery. Snipcast matches each episode by its RSS GUID or title. If several episodes share a title, the release date can help identify the right one. Episodes without a unique audio match still appear in the library. Private feeds work if the speaker can fetch the audio URL directly. [Snipd tools](https://www.snipd.app/mcp)
+The import prints the show name and Snipd show ID. Under `[feeds]`, add the show ID as the key and the RSS feed URL as its value, then sync again. This mapping takes precedence over feed discovery.
+
+Snipcast matches each episode by its RSS GUID or title. If several episodes share a title, the release date can help identify the right one. Episodes without a unique audio match still appear in the library. Private feeds work if the speaker can fetch the audio URL directly. [Snipd tools](https://www.snipd.app/mcp)
 
 ## Playback progress
 
