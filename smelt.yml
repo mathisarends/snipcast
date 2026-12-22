@@ -115,6 +115,7 @@ rules:
   tests/echoed-expectation: on
   tests/elapsed-time-assertion: on
   tests/fixture-shadowing: on
+  tests/forbidden-test-import: error
   tests/missing-await-assertion: on
   tests/missing-mock-spec: on
   tests/missing-outcome-check: on
@@ -132,6 +133,7 @@ rules:
   typing/implicit-keyword-contract: on
   typing/literal-duplicates-enum: on
   typing/prefer-inline-type-parameters: on
+  typing/prefer-self-return: error
   typing/prefer-unquoted-annotations: on
   typing/untyped-dict-field: on
   typing/untyped-dict-return: on
