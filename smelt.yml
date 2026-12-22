@@ -49,6 +49,9 @@ docs:
     README.md: 800
     "docs/*.md": 450
 
+style:
+  discriminator_name: type
+
 rules:
   api/deep-reexport: on
   api/foreign-reexport: on
