@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.31.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.32.0/smelt.schema.json
 version: 4
 
 project:
@@ -75,6 +75,8 @@ rules:
   fastapi/missing-route-contract: on
   fastapi/redundant-router-name: on
   fastapi-canon/contract-in-router: on
+  fastapi-canon/redundant-channel-name: error
+  fastapi-canon/redundant-server-name: error
   idioms/bundled-instance-assignment: on
   idioms/conditional-dict-unpacking: on
   idioms/duplicate-narrowing-assert: on
@@ -93,13 +95,16 @@ rules:
   modeling/anonymous-dict-return: on
   modeling/dataclass-field-mutation: on
   modeling/duplicate-class-name: on
+  modeling/duplicate-str-enum: error
   modeling/forbidden-class-affix: on
   modeling/mutable-field-in-frozen-dataclass: on
+  modeling/mutually-exclusive-boolean-parameters: error
   modeling/parallel-record-fields: on
   modeling/prefer-error-name: on
   modeling/prefer-str-enum-discriminator: on
   modeling/redundant-str-enum-value: on
   modeling/str-enum-value-convention: on
+  pydantic/mutable-field-in-frozen-model: error
   pydantic/prefer-model: on
   pydantic/prefer-secret-type: on
   pydantic/type-adapter-naming-convention: error
@@ -119,6 +124,7 @@ rules:
   tests/unbounded-wait: on
   tests/vacuous-assertion: on
   typing/deprecated-async-contextmanager-return: on
+  typing/duplicate-annotated-type: error
   typing/duplicate-literal-type: on
   typing/implicit-keyword-contract: on
   typing/literal-duplicates-enum: on
