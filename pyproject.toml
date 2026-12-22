@@ -34,7 +34,7 @@ dev = [
     "pytest>=9",
     "pytest-asyncio>=1",
     "ruff>=0.15",
-    "smelt-cli==0.32.0",
+    "smelt-cli==0.33.0",
     "ty>=0.0.30",
 ]
 
