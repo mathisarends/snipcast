@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.33.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.34.0/smelt.schema.json
 version: 4
 
 project:
@@ -84,6 +84,7 @@ rules:
   idioms/conditional-dict-unpacking: on
   idioms/duplicate-narrowing-assert: on
   idioms/fallback-on-falsy-value: on
+  idioms/forbidden-broad-suppress: error
   idioms/loop-invariant-collection: on
   idioms/redundant-getattr: on
   idioms/redundant-name-alias: on
@@ -108,6 +109,7 @@ rules:
   modeling/redundant-str-enum-value: on
   modeling/str-enum-value-convention: on
   pydantic/mutable-field-in-frozen-model: error
+  pydantic/prefer-copy-replace: error
   pydantic/prefer-model: on
   pydantic/prefer-secret-type: on
   pydantic/type-adapter-naming-convention: error
@@ -135,6 +137,7 @@ rules:
   typing/prefer-inline-type-parameters: on
   typing/prefer-self-return: error
   typing/prefer-unquoted-annotations: on
+  typing/redundant-optional-collection: error
   typing/untyped-dict-field: on
   typing/untyped-dict-return: on
   visibility/foreign-private-access: on
