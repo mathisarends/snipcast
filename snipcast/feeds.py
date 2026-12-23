@@ -1,3 +1,4 @@
+import copy
 import hashlib
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -118,12 +119,11 @@ def match_episode(episode: Episode, feed: list[Episode]) -> Episode:
     if len(candidates) != 1:
         return episode
     match = candidates[0]
-    return episode.model_copy(
-        update={
-            "audio": match.audio,
-            "summary": episode.summary or match.summary,
-            "image": episode.image or match.image,
-            "released": episode.released or match.released,
-            "duration_seconds": episode.duration_seconds or match.duration_seconds,
-        }
+    return copy.replace(
+        episode,
+        audio=match.audio,
+        summary=episode.summary or match.summary,
+        image=episode.image or match.image,
+        released=episode.released or match.released,
+        duration_seconds=episode.duration_seconds or match.duration_seconds,
     )

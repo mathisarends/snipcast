@@ -1,3 +1,4 @@
+import copy
 from collections.abc import AsyncGenerator, Iterable
 from contextlib import asynccontextmanager
 from importlib.resources import files
@@ -86,9 +87,7 @@ class Catalog:
         if key.startswith("ep:"):
             episode = Episode.model_validate_json(payload)
             return (
-                episode
-                if offset is None
-                else episode.model_copy(update={"position_ms": offset})
+                episode if offset is None else copy.replace(episode, position_ms=offset)
             )
         return Folder.model_validate_json(payload)
 
