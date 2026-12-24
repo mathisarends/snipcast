@@ -1,6 +1,7 @@
 from typing import Annotated, Literal
 
-from fastapi_canon.integrations.mcp import Inject, McpServer
+from fastapi_canon import Inject
+from fastapi_canon.integrations.mcp import McpServer
 from fastmcp.exceptions import ToolError
 from pydantic import Field, NonNegativeInt
 from sonosify import SonosController

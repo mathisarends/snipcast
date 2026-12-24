@@ -1,5 +1,5 @@
 from fastapi import Request, Response
-from fastapi_canon import APIRouter, Inject
+from fastapi_canon import Inject, Router
 
 from .. import smapi
 from ..catalog import Catalog
@@ -17,7 +17,7 @@ class SoapResponse(Response):
     media_type = "text/xml"
 
 
-router = APIRouter()
+router = Router()
 XML_CONTENT = {"text/xml": {"schema": {"type": "string"}}}
 
 

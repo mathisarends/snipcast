@@ -27,7 +27,7 @@ def create_app(config: Config) -> FastAPI:
     )
     return Composition(
         features=[library, sonos_feature, mcp_feature],
-        integrations=[Mcp(stateless_http=True)],
+        mcp=Mcp(stateless_http=True),
         # Preserve the existing HTTP and validation error bodies for Sonos clients.
         errors=ErrorOptions(
             include_validation_error=False,
