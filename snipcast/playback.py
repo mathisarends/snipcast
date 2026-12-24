@@ -6,7 +6,7 @@ from filelock import AsyncFileLock
 
 from .catalog import Catalog
 from .local import open_local_output
-from .models import Episode, PlayedItem
+from .models import Episode, PlaybackError, PlayedItem
 from .sonos.output import open_sonos_output
 from .sonos.output import play_episode as play_episode
 
@@ -22,12 +22,12 @@ class PlaybackOutput(Protocol):
 def select_output(output: str | None, room: str | None, default: str | None) -> str:
     if room is not None:
         if output is not None:
-            raise ValueError("Choose either a room or an output.")
+            raise PlaybackError("Choose either a room or an output.")
         return f"sonos:{room}"
     if output is None:
         output = default
     if not output:
-        raise ValueError("Choose an output, e.g. local or sonos:Kitchen.")
+        raise PlaybackError("Choose an output, e.g. local or sonos:Kitchen.")
     return output
 
 
@@ -47,7 +47,7 @@ class PlaybackService:
             return
         kind, _, name = target.partition(":")
         if kind not in {"sonos", "sonos-ip"} or not name.strip():
-            raise ValueError("Choose local, sonos:NAME or sonos-ip:ADDRESS.")
+            raise PlaybackError("Choose local, sonos:NAME or sonos-ip:ADDRESS.")
         async with open_sonos_output(kind, name.strip()) as sonos:
             yield sonos
 
@@ -57,7 +57,7 @@ class PlaybackService:
         async with self._lock:
             item = await self._catalog.get(episode_id)
             if not isinstance(item, Episode):
-                raise ValueError("Choose an episode ID from the library.")
+                raise PlaybackError("Choose an episode ID from the library.")
             url = item.require_audio_url()
             async with self._open(target, launch=True) as output:
                 await output.play(url, item.title, 0 if from_start else item.resume_ms)
@@ -68,7 +68,7 @@ class PlaybackService:
         episode = await self._catalog.output_episode(output.identity)
         url, position = await output.position()
         if url != episode.require_audio_url():
-            raise ValueError("The source has changed to another track.")
+            raise PlaybackError("The source has changed to another track.")
         return episode, url, position
 
     async def pause(self, target: str) -> str:
@@ -83,13 +83,13 @@ class PlaybackService:
             episode, url, position = await self._current(origin)
             async with self._open(target, launch=True) as destination:
                 if origin.identity == destination.identity:
-                    raise ValueError("Both targets refer to the same output.")
+                    raise PlaybackError("Both targets refer to the same output.")
                 await destination.play(url, episode.title, position)
                 await self._catalog.set_output_episode(
                     destination.identity, f"ep:{episode.id}"
                 )
                 if (await origin.position())[0] != url:
-                    raise ValueError(
+                    raise PlaybackError(
                         "The destination started, but the source track changed."
                     )
                 await origin.pause()

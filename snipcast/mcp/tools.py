@@ -2,7 +2,6 @@ from typing import Annotated, Literal
 
 from fastapi_canon import Inject
 from fastapi_canon.integrations.mcp import McpServer
-from fastmcp.exceptions import ToolError
 from pydantic import Field, NonNegativeInt
 from sonosify import SonosController
 
@@ -10,6 +9,7 @@ from ..catalog import Catalog
 from ..config import Config
 from ..models import Episode
 from ..playback import PlaybackService, select_output
+from .errors import playback_failed, unknown_episode
 from .schemas import EpisodePage, EpisodeSummary
 
 server = McpServer("Snipcast")
@@ -51,7 +51,7 @@ async def list_rooms() -> list[str]:
         return [room.room_name for room in system.speakers if not room.invisible]
 
 
-@server.tool(name="play_episode")
+@server.tool(name="play_episode", raises=[unknown_episode, playback_failed])
 async def start_episode(
     catalog: Inject[Catalog],
     config: Inject[Config],
@@ -65,37 +65,24 @@ async def start_episode(
     Choose a Sonos room or an output (local on the server, or sonos:NAME).
     Omit both to use the configured default_output.
     """
-    try:
-        target = select_output(output, room, config.default_output)
-        title = await PlaybackService(catalog).play(
-            episode_id, target, from_start=from_start
-        )
-    except KeyError:
-        raise ToolError(
-            "Unknown episode ID. Choose one from browse_episodes."
-        ) from None
-    except ValueError as exc:
-        raise ToolError(str(exc)) from exc
+    target = select_output(output, room, config.default_output)
+    title = await PlaybackService(catalog).play(
+        episode_id, target, from_start=from_start
+    )
     return f"Playing {title} on {target}."
 
 
-@server.tool
+@server.tool(raises=[playback_failed])
 async def switch_output(
     catalog: Inject[Catalog], source: OutputName, destination: OutputName
 ) -> str:
     """Continue the current episode on another output. Use local or sonos:NAME for each."""
-    try:
-        title = await PlaybackService(catalog).switch(source, destination)
-    except ValueError as exc:
-        raise ToolError(str(exc)) from exc
+    title = await PlaybackService(catalog).switch(source, destination)
     return f"Playing {title} on {destination}."
 
 
-@server.tool
+@server.tool(raises=[playback_failed])
 async def pause_output(catalog: Inject[Catalog], output: OutputName) -> str:
     """Pause direct playback on local or sonos:NAME and save the episode position."""
-    try:
-        title = await PlaybackService(catalog).pause(output)
-    except ValueError as exc:
-        raise ToolError(str(exc)) from exc
+    title = await PlaybackService(catalog).pause(output)
     return f"Paused {title} on {output}."

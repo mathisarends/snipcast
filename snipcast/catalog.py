@@ -8,7 +8,11 @@ from typing import Self
 import aiosqlite
 from pydantic import AnyHttpUrl, BaseModel, Field
 
-from .models import Episode, PlayedItem
+from .models import Episode, PlaybackError, PlayedItem
+
+
+class UnknownItemError(KeyError):
+    pass
 
 
 class Folder(BaseModel):
@@ -101,7 +105,7 @@ class Catalog:
             ) as cursor:
                 row = await cursor.fetchone()
         if row is None:
-            raise KeyError(key)
+            raise UnknownItemError(key)
         return self._item(row)
 
     async def browse(
@@ -178,7 +182,7 @@ class Catalog:
             ) as cursor:
                 row = await cursor.fetchone()
         if row is None:
-            raise ValueError("Start an episode on this output with Snipcast first.")
+            raise PlaybackError("Start an episode on this output with Snipcast first.")
         return Episode.model_validate_json(row[0])
 
     async def revision(self) -> str:

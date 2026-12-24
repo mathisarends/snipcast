@@ -13,6 +13,8 @@ from pathlib import Path
 
 from pydantic import JsonValue
 
+from .models import PlaybackError
+
 
 class LocalOutput:
     identity = "local"
@@ -27,7 +29,7 @@ class LocalOutput:
             raise ConnectionError("The local mpv player disconnected.")
         message = json.loads(line)
         if not isinstance(message, dict):
-            raise ValueError("Expected a JSON object from the local mpv player.")
+            raise PlaybackError("Expected a JSON object from the local mpv player.")
         return message
 
     async def _command(
@@ -44,7 +46,7 @@ class LocalOutput:
                 message = await self._message()
                 if "error" in message:
                     if message["error"] != "success":
-                        raise ValueError(f"Local mpv player: {message['error']}")
+                        raise PlaybackError(f"Local mpv player: {message['error']}")
                     acknowledged = True
                     data = message.get("data")
                 elif message.get("event") == "start-file":
@@ -52,7 +54,7 @@ class LocalOutput:
                 elif started and message.get("event") == "playback-restart":
                     restarted = True
                 elif started and message.get("event") == "end-file":
-                    raise ValueError(
+                    raise PlaybackError(
                         f"mpv ended playback: {message.get('file_error') or message.get('reason')}"
                     )
         return data
@@ -80,7 +82,7 @@ class LocalOutput:
             or position + 1000 < offset_ms
             or await self._command("get_property", "pause")
         ):
-            raise ValueError(
+            raise PlaybackError(
                 "mpv could not start the requested episode at its playback position."
             )
 
@@ -92,10 +94,10 @@ class LocalOutput:
             or isinstance(seconds, bool)
             or not isinstance(seconds, (int, float))
         ):
-            raise ValueError("Invalid playback position from the local mpv player.")
+            raise PlaybackError("Invalid playback position from the local mpv player.")
         milliseconds = seconds * 1000
         if isinstance(milliseconds, float) and not math.isfinite(milliseconds):
-            raise ValueError("Invalid playback position from the local mpv player.")
+            raise PlaybackError("Invalid playback position from the local mpv player.")
         return url, int(milliseconds)
 
     async def pause(self) -> None:
@@ -106,7 +108,7 @@ async def _connect(endpoint: str) -> tuple[asyncio.StreamReader, asyncio.StreamW
     if sys.platform == "win32":
         loop = asyncio.get_running_loop()
         if not isinstance(loop, asyncio.ProactorEventLoop):
-            raise ValueError(
+            raise PlaybackError(
                 "Local playback on Windows requires the asyncio Proactor event loop."
             )
         reader = asyncio.StreamReader()
@@ -128,7 +130,7 @@ async def open_local_output(
         reader, writer = await _connect(endpoint)
     except (FileNotFoundError, ConnectionRefusedError):
         if not launch:
-            raise ValueError("No local Snipcast player is running.") from None
+            raise PlaybackError("No local Snipcast player is running.") from None
         try:
             player = subprocess.Popen(
                 [
@@ -148,14 +150,14 @@ async def open_local_output(
                 else 0,
             )
         except FileNotFoundError:
-            raise ValueError(
+            raise PlaybackError(
                 "Install mpv 0.38 or newer on the Snipcast host for local playback."
             ) from None
         try:
             async with asyncio.timeout(8):
                 while True:
                     if player.poll() is not None:
-                        raise ValueError(
+                        raise PlaybackError(
                             "mpv exited before opening its control socket."
                         )
                     try:

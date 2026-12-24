@@ -6,6 +6,10 @@ from pydantic import AnyHttpUrl, BaseModel, Field, NonNegativeInt
 type Identifier = Annotated[str, Field(min_length=1, max_length=240)]
 
 
+class PlaybackError(ValueError):
+    """Playback cannot continue. The message tells the listener why."""
+
+
 class Show(BaseModel):
     id: Identifier
     title: str
@@ -34,7 +38,7 @@ class Episode(BaseModel):
 
     def require_audio_url(self) -> str:
         if self.audio is None:
-            raise ValueError(
+            raise PlaybackError(
                 f"No audio for {self.title!r}. Configure the RSS feed for {self.show_id} and sync again."
             )
         return str(self.audio.url)

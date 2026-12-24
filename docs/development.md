@@ -8,11 +8,14 @@ Use `uv run --locked smelt context snipcast/path.py --guide` to see the rules fo
 
 To review new findings on your branch, run `uv run --locked smelt check --changed --base origin/main --fail-on warning`. The [Smelt workflow](../.github/workflows/smelt.yml) checks the entire project on pull requests and pushes to `main`. Warnings and errors fail the check.
 
+MCP tools declare the errors they can raise in [snipcast/mcp/errors.py](../snipcast/mcp/errors.py). Agents receive the code and message of a declared error. `fastapi-canon check errors` reports tools with a missing declaration. Run it with `--isolated`, because Canon cannot resolve packages from a `.venv` inside the project directory.
+
 Run the development checks locally with `uv`.
 
 ```sh
 uv run pytest -q
 uv run --locked smelt check --fail-on warning
+uv run --isolated --locked fastapi-canon check errors . --strict
 uv run ty check
 uv run ruff check
 uv run ruff format --check
