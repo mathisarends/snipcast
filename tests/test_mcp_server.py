@@ -1,3 +1,4 @@
+import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -5,8 +6,10 @@ from unittest.mock import AsyncMock
 
 import httpx2
 import pytest
+from fastapi_canon.testing import running
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from mcp.types import TextContent
 from sonosify import SonosController, SpeakerClient
 from sonosify.models import PositionInfo, SpeakerInfo, TransportInfo
 from sonosify.topology import SonosSystem
@@ -31,8 +34,6 @@ async def test_voice_tools_over_http(tmp_path: Path, monkeypatch: pytest.MonkeyP
     snapshot.tracks(
         "queue", [episode, episode.model_copy(update={"id": "missing", "audio": None})]
     )
-    catalog = await Catalog.open(tmp_path)
-    await catalog.replace("snipd", snapshot)
 
     rooms = SonosSystem(
         groups=(),
@@ -65,11 +66,13 @@ async def test_voice_tools_over_http(tmp_path: Path, monkeypatch: pytest.MonkeyP
         Config(data_dir=tmp_path, refresh_minutes=0, default_output="local")
     )
     async with (
-        app.router.lifespan_context(app),
+        running(app) as services,
         httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http,
         streamable_http_client("http://localhost/mcp", http_client=http) as streams,
         ClientSession(*streams) as client,
     ):
+        catalog = await services.get(Catalog)
+        await catalog.replace("snipd", snapshot)
         await client.initialize()
         assert {tool.name for tool in (await client.list_tools()).tools} == {
             "snipcast_browse_episodes",
@@ -93,11 +96,19 @@ async def test_voice_tools_over_http(tmp_path: Path, monkeypatch: pytest.MonkeyP
         }
         rooms_result = await client.call_tool("snipcast_list_rooms", {})
         assert rooms_result.structured_content == {"result": ["Kitchen"]}
-        for episode_id in ("ep:missing", "ep:unknown"):
+        for episode_id, code, detail in (
+            ("ep:missing", "playback_failed", "No audio for 'Pilot'."),
+            ("ep:unknown", "unknown_episode", "Unknown episode ID."),
+        ):
             result = await client.call_tool(
                 "snipcast_play_episode", {"episode_id": episode_id, "room": "Kitchen"}
             )
             assert result.is_error
+            (content,) = result.content
+            assert isinstance(content, TextContent)
+            problem = json.loads(content.text)
+            assert problem["code"] == code
+            assert problem["detail"].startswith(detail)
         resolve_room.assert_not_awaited()
 
         args = {"episode_id": "ep:pilot", "room": "Kitchen"}

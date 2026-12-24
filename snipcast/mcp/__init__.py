@@ -5,5 +5,5 @@ from .tools import server
 
 mcp_feature = Feature(
     name="mcp",
-    integrations=[McpMount(server=server, namespace="snipcast")],
+    mcp=[McpMount(server=server, namespace="snipcast")],
 )

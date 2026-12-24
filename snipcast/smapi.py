@@ -167,7 +167,7 @@ async def handle(
     catalog: Catalog, body: bytes, action: str, language: str = "en"
 ) -> tuple[int, bytes]:
     try:
-        request = fromstring(body, forbid_dtd=True)
+        request: ET.Element = fromstring(body, forbid_dtd=True)
         payload = request.find(f"{{{SOAP}}}Body")
         if request.tag != f"{{{SOAP}}}Envelope" or payload is None or len(payload) != 1:
             raise ValueError("Invalid SOAP envelope")

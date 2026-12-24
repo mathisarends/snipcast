@@ -151,16 +151,14 @@ async def refresh(
         return snapshot
 
 
-async def refresh_periodically(catalog: Catalog, config: Config) -> None:
-    while True:
-        try:
-            if await Credentials(config.data_dir).get_tokens():
-                await refresh(catalog, config)
-        except Timeout:
-            logger.info("A library refresh is already running")
-        except Exception as exc:
-            logger.warning(
-                "Snipd refresh failed (%s). Run 'snipcast sync' for details.",
-                type(exc).__name__,
-            )
-        await asyncio.sleep(config.refresh_minutes * 60)
+async def try_refresh(catalog: Catalog, config: Config) -> None:
+    try:
+        if await Credentials(config.data_dir).get_tokens():
+            await refresh(catalog, config)
+    except Timeout:
+        logger.info("A library refresh is already running")
+    except Exception as exc:
+        logger.warning(
+            "Snipd refresh failed (%s). Run 'snipcast sync' for details.",
+            type(exc).__name__,
+        )

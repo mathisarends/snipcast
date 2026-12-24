@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from sonosify import SonosController, SpeakerClient
 
-from ..models import Episode
+from ..models import Episode, PlaybackError
 
 
 async def _start(speaker: SpeakerClient, url: str, title: str, offset_ms: int) -> None:
@@ -33,7 +33,7 @@ class SonosOutput:
         try:
             await self._confirm(url, offset_ms)
         except TimeoutError:
-            raise ValueError(
+            raise PlaybackError(
                 "Timed out confirming playback on the destination."
             ) from None
 
@@ -41,7 +41,7 @@ class SonosOutput:
         info = await self.speaker.get_position_info()
         match = re.fullmatch(r"(\d+):([0-5]\d):([0-5]\d)", info.relative_time)
         if not info.track_uri or not match:
-            raise ValueError("No current episode position in this room.")
+            raise PlaybackError("No current episode position in this room.")
         hours, minutes, seconds = map(int, match.groups())
         return info.track_uri, ((hours * 60 + minutes) * 60 + seconds) * 1000
 

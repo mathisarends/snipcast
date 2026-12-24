@@ -21,7 +21,8 @@ from snipcast.sync import snipd_snapshot
 
 def test_sonos_http_contract(tmp_path: Path):
     app = create_app(Config(data_dir=tmp_path))
-    assert not check_app(app).has_errors
+    report = check_app(app)
+    assert report.complete and not report.issues
     paths = app.openapi()["paths"]
     manifest = paths["/manifest"]["get"]
     assert manifest["operationId"] == "manifest"
