@@ -92,7 +92,8 @@ async def test_mcp_to_sonos_browse_playback_and_resume(tmp_path: Path):
     @server.tool()
     def shows_episodes(show_id: str, include_ai_episode_details: bool) -> dict:
         assert show_id == "lab" and not include_ai_episode_details
-        return {"data": {"episodes": [episode]}}
+        row = {k: v for k, v in episode.items() if not k.startswith("show_")}
+        return {"data": {"episodes": [row]}}
 
     async def feed(request: httpx.Request) -> httpx.Response:
         assert str(request.url) == "https://lab.example/feed"

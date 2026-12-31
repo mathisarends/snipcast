@@ -170,12 +170,17 @@ class Snipd:
             offset = next_offset
 
     async def episodes(
-        self, name: str, *, maximum: int | None = None, show_id: str | None = None
+        self, name: str, *, maximum: int | None = None, show: Show | None = None
     ) -> list[Episode]:
+        show_id = show.id if show else None
         episodes = []
         async for row in self._rows(name, maximum=maximum, show_id=show_id):
             nested = row.get("episode")
-            fields = {**nested, **row} if isinstance(nested, dict) else row
+            fields = {**nested, **row} if isinstance(nested, dict) else {**row}
+            if show is not None:
+                # Snipd omits the show from episodes requested for a single show.
+                fields.setdefault("show_id", show.id)
+                fields.setdefault("show_title", show.title)
             episodes.append(RemoteEpisode.model_validate(fields).episode())
         return episodes
 
