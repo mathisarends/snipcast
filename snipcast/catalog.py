@@ -8,7 +8,7 @@ from typing import NamedTuple, Self
 import aiosqlite
 from pydantic import AnyHttpUrl, BaseModel, Field
 
-from .models import Episode, PlaybackError, PlayedItem
+from .models import Episode, PlaybackSession, PlayedItem
 
 
 class UnknownItemError(KeyError):
@@ -55,6 +55,14 @@ class Catalog:
         async with catalog.connect() as db:
             schema = files("snipcast").joinpath("catalog.sql")
             await db.executescript(schema.read_text(encoding="utf-8"))
+            columns = await db.execute_fetchall("PRAGMA table_info(output_episodes)")
+            if not any(column["name"] == "session_id" for column in columns):
+                await db.execute(
+                    "ALTER TABLE output_episodes ADD COLUMN session_id TEXT"
+                )
+                await db.execute(
+                    "UPDATE output_episodes SET session_id=lower(hex(randomblob(16)))"
+                )
         return catalog
 
     @asynccontextmanager
@@ -155,21 +163,28 @@ class Catalog:
     async def set_output_episode(self, output: str, episode_id: str) -> None:
         async with self.connect() as db:
             await db.execute(
-                "INSERT INTO output_episodes VALUES (?,?) "
-                "ON CONFLICT(output) DO UPDATE SET episode=excluded.episode",
+                "INSERT OR REPLACE INTO output_episodes(output,episode,session_id) "
+                "VALUES (?,?,lower(hex(randomblob(16))))",
                 (output, episode_id),
             )
 
-    async def output_episode(self, output: str) -> Episode:
+    async def move_session(self, session: PlaybackSession, output: str) -> None:
         async with self.connect() as db:
-            async with db.execute(
-                "SELECT payload FROM output_episodes JOIN items ON items.id=episode WHERE output=?",
-                (output,),
-            ) as cursor:
-                row = await cursor.fetchone()
-        if row is None:
-            raise PlaybackError("Start an episode on this output with Snipcast first.")
-        return Episode.model_validate_json(row[0])
+            await db.execute(
+                "UPDATE OR REPLACE output_episodes SET output=? WHERE session_id=?",
+                (output, session.id),
+            )
+
+    async def sessions(self) -> list[PlaybackSession]:
+        async with self.connect() as db:
+            rows = await db.execute_fetchall(
+                "SELECT session_id, output, payload FROM output_episodes "
+                "JOIN items ON items.id=episode ORDER BY output"
+            )
+        return [
+            PlaybackSession(key, output, Episode.model_validate_json(payload))
+            for key, output, payload in rows
+        ]
 
     async def revision(self) -> str:
         async with self.connect() as db:

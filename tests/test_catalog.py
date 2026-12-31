@@ -11,6 +11,24 @@ from snipcast.models import Episode, PlayedItem
 from snipcast.sync import rss_snapshot
 
 
+async def test_existing_outputs_keep_their_session_after_upgrade(tmp_path: Path):
+    catalog = await Catalog.open(tmp_path)
+    episode = Episode(id="pilot", show_id="lab", show_title="Lab", title="Pilot")
+    snapshot = Snapshot()
+    snapshot.tracks("queue", [episode])
+    await catalog.replace("snipd", snapshot)
+    async with catalog.connect() as db:
+        await db.execute("ALTER TABLE output_episodes DROP COLUMN session_id")
+        await db.execute(
+            "INSERT INTO output_episodes VALUES ('sonos:192.0.2.1','ep:pilot')"
+        )
+    upgraded = await Catalog.open(tmp_path)
+    (session,) = await upgraded.sessions()
+    assert session.id and session.episode.id == "pilot"
+    reopened = await Catalog.open(tmp_path)
+    assert await reopened.sessions() == [session]
+
+
 async def test_catalog_snapshots_positions_and_failed_refresh(tmp_path: Path):
     async def rss(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(

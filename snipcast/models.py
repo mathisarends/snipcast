@@ -1,5 +1,6 @@
 from datetime import datetime
-from typing import Annotated
+from enum import StrEnum
+from typing import Annotated, NamedTuple
 
 from pydantic import AnyHttpUrl, BaseModel, Field, NonNegativeInt
 
@@ -8,6 +9,33 @@ type Identifier = Annotated[str, Field(min_length=1, max_length=240)]
 
 class PlaybackError(ValueError):
     pass
+
+
+class UnknownSessionError(KeyError):
+    pass
+
+
+class SonosUnavailableError(Exception):
+    pass
+
+
+class PlaybackState(StrEnum):
+    PLAYING = "playing"
+    PAUSED = "paused"
+
+
+class PlaybackStatus(BaseModel):
+    id: str
+    episode_id: str
+    episode: str
+    position_ms: int
+    state: PlaybackState
+    outputs: list[str]
+
+
+class Room(BaseModel):
+    name: str
+    coordinator: str
 
 
 class Show(BaseModel):
@@ -53,6 +81,12 @@ class Episode(BaseModel):
     @property
     def resume_ms(self) -> int:
         return 0 if self.completed else self.position_ms or 0
+
+
+class PlaybackSession(NamedTuple):
+    id: str
+    output: str
+    episode: Episode
 
 
 class PlayedItem(BaseModel):

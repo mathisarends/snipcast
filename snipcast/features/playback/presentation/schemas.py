@@ -1,7 +1,23 @@
-from pydantic import BaseModel, ConfigDict
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from pydantic.alias_generators import to_camel
 
-from snipcast.models import PlayedItem
+from snipcast.models import PlaybackState, PlayedItem
+
+
+class OutputSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outputs: list[
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    ] = Field(min_length=1)
+
+
+class StateChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    state: PlaybackState
 
 
 class ReportingEndpoint(BaseModel):
