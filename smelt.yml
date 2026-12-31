@@ -34,13 +34,13 @@ architecture:
         - snipcast.feeds
         - snipcast.local
         - snipcast.snipd
-        - snipcast.sonos.output
+        - snipcast.sonos
       may_depend_on: [models]
     services:
       modules: [snipcast.playback, snipcast.smapi, snipcast.sync]
       may_depend_on: [models, adapters]
     endpoints:
-      modules: [snipcast.mcp, snipcast.sonos]
+      modules: [snipcast.features]
       may_depend_on: [models, adapters, services]
 
 docs:

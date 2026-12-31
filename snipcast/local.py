@@ -118,6 +118,49 @@ async def _connect(endpoint: str) -> tuple[asyncio.StreamReader, asyncio.StreamW
     return await asyncio.open_unix_connection(endpoint)
 
 
+async def _connect_or_launch(
+    endpoint: str, *, launch: bool
+) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    try:
+        return await _connect(endpoint)
+    except (FileNotFoundError, ConnectionRefusedError):
+        if not launch:
+            raise PlaybackError("No local Snipcast player is running.") from None
+    try:
+        player = subprocess.Popen(
+            [
+                "mpv",
+                "--no-config",
+                "--idle=once",
+                "--no-video",
+                "--no-terminal",
+                f"--input-ipc-server={endpoint}",
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=sys.platform != "win32",
+            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+        )
+    except FileNotFoundError:
+        raise PlaybackError(
+            "Install mpv 0.38 or newer on the Snipcast host for local playback."
+        ) from None
+    try:
+        async with asyncio.timeout(8):
+            while True:
+                if player.poll() is not None:
+                    raise PlaybackError("mpv exited before opening its control socket.")
+                try:
+                    return await _connect(endpoint)
+                except (FileNotFoundError, ConnectionRefusedError):
+                    await asyncio.sleep(0.05)
+    except BaseException:
+        if player.poll() is None:
+            player.terminate()
+        raise
+
+
 @asynccontextmanager
 async def open_local_output(
     directory: Path, *, launch: bool
@@ -126,49 +169,7 @@ async def open_local_output(
     if sys.platform == "win32":
         digest = hashlib.sha256(os.path.normcase(endpoint).encode()).hexdigest()[:24]
         endpoint = rf"\\.\pipe\snipcast-{digest}"
-    try:
-        reader, writer = await _connect(endpoint)
-    except (FileNotFoundError, ConnectionRefusedError):
-        if not launch:
-            raise PlaybackError("No local Snipcast player is running.") from None
-        try:
-            player = subprocess.Popen(
-                [
-                    "mpv",
-                    "--no-config",
-                    "--idle=once",
-                    "--no-video",
-                    "--no-terminal",
-                    f"--input-ipc-server={endpoint}",
-                ],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=sys.platform != "win32",
-                creationflags=subprocess.CREATE_NO_WINDOW
-                if sys.platform == "win32"
-                else 0,
-            )
-        except FileNotFoundError:
-            raise PlaybackError(
-                "Install mpv 0.38 or newer on the Snipcast host for local playback."
-            ) from None
-        try:
-            async with asyncio.timeout(8):
-                while True:
-                    if player.poll() is not None:
-                        raise PlaybackError(
-                            "mpv exited before opening its control socket."
-                        )
-                    try:
-                        reader, writer = await _connect(endpoint)
-                        break
-                    except (FileNotFoundError, ConnectionRefusedError):
-                        await asyncio.sleep(0.05)
-        except BaseException:
-            if player.poll() is None:
-                player.terminate()
-            raise
+    reader, writer = await _connect_or_launch(endpoint, launch=launch)
     try:
         yield LocalOutput(reader, writer)
     finally:

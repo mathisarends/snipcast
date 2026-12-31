@@ -1,24 +1,23 @@
 from typing import Annotated, Literal
 
-from fastapi_canon import Inject
-from fastapi_canon.integrations.mcp import McpServer
+from fastapi_canon import Inject, Router
 from pydantic import Field, NonNegativeInt
 from sonosify import SonosController
 
-from ..catalog import Catalog
-from ..config import Config
-from ..models import Episode
-from ..playback import PlaybackService, select_output
+from ....catalog import Catalog
+from ....config import Config
+from ....models import Episode
+from ....playback import PlaybackService, select_output
 from .errors import playback_failed, unknown_episode
 from .schemas import EpisodePage, EpisodeSummary
 
-server = McpServer("Snipcast")
+router = Router(namespace="snipcast")
 
 
 type OutputName = Annotated[str, Field(pattern=r"^(local|sonos:.+)$")]
 
 
-@server.tool
+@router.mcp.tool()
 async def browse_episodes(
     catalog: Inject[Catalog],
     collection: Literal["queue", "favorites"] = "queue",
@@ -43,7 +42,7 @@ async def browse_episodes(
     )
 
 
-@server.tool
+@router.mcp.tool()
 async def list_rooms() -> list[str]:
     """Discover the names of visible Sonos rooms on the local network."""
     async with SonosController() as controller:
@@ -51,9 +50,9 @@ async def list_rooms() -> list[str]:
         return [room.room_name for room in system.speakers if not room.invisible]
 
 
-@server.tool(name="play_episode", raises=[unknown_episode, playback_failed])
+@router.mcp.tool(name="play_episode", raises=[unknown_episode, playback_failed])
 async def start_episode(
-    catalog: Inject[Catalog],
+    playback: Inject[PlaybackService],
     config: Inject[Config],
     episode_id: str,
     room: str | None = None,
@@ -66,23 +65,21 @@ async def start_episode(
     Omit both to use the configured default_output.
     """
     target = select_output(output, room, config.default_output)
-    title = await PlaybackService(catalog).play(
-        episode_id, target, from_start=from_start
-    )
+    title = await playback.play(episode_id, target, from_start=from_start)
     return f"Playing {title} on {target}."
 
 
-@server.tool(raises=[playback_failed])
+@router.mcp.tool(raises=[playback_failed])
 async def switch_output(
-    catalog: Inject[Catalog], source: OutputName, destination: OutputName
+    playback: Inject[PlaybackService], source: OutputName, destination: OutputName
 ) -> str:
     """Continue the current episode on another output. Use local or sonos:NAME for each."""
-    title = await PlaybackService(catalog).switch(source, destination)
+    title = await playback.switch(source, destination)
     return f"Playing {title} on {destination}."
 
 
-@server.tool(raises=[playback_failed])
-async def pause_output(catalog: Inject[Catalog], output: OutputName) -> str:
+@router.mcp.tool(raises=[playback_failed])
+async def pause_output(playback: Inject[PlaybackService], output: OutputName) -> str:
     """Pause direct playback on local or sonos:NAME and save the episode position."""
-    title = await PlaybackService(catalog).pause(output)
+    title = await playback.pause(output)
     return f"Paused {title} on {output}."

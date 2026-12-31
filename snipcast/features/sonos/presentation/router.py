@@ -1,9 +1,9 @@
 from fastapi import Request, Response
 from fastapi_canon import Inject, Router
 
-from .. import smapi
-from ..catalog import Catalog
-from ..config import Config
+from .... import smapi
+from ....catalog import Catalog
+from ....config import Config
 from .schemas import (
     Manifest,
     PlaybackReport,
@@ -21,20 +21,13 @@ router = Router()
 XML_CONTENT = {"text/xml": {"schema": {"type": "string"}}}
 
 
-@router.get(
-    "/manifest", operation_id="manifest", status_code=200, response_model=Manifest
-)
+@router.get("/manifest", operation_id="manifest")
 def manifest(request: Request, config: Inject[Config]) -> Manifest:
     base = str(config.public_url or request.base_url).rstrip("/")
     return Manifest(endpoints=[ReportingEndpoint(uri=f"{base}/v2.3/report")])
 
 
-@router.post(
-    "/v2.3/report/timePlayed",
-    operation_id="time_played",
-    status_code=200,
-    response_model=PlaybackReportResponse,
-)
+@router.post("/v2.3/report/timePlayed", operation_id="time_played")
 async def time_played(
     report: PlaybackReport, catalog: Inject[Catalog]
 ) -> PlaybackReportResponse:
@@ -45,7 +38,6 @@ async def time_played(
 @router.post(
     "/smapi",
     operation_id="soap",
-    status_code=200,
     response_model=None,
     response_class=SoapResponse,
     openapi_extra={

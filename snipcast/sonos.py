@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from sonosify import SonosController, SpeakerClient
 
-from ..models import Episode, PlaybackError
+from .models import Episode, PlaybackError
 
 
 async def _start(speaker: SpeakerClient, url: str, title: str, offset_ms: int) -> None:

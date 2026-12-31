@@ -1,8 +1,8 @@
 from fastapi_canon import Background, Inject
 
-from ..catalog import Catalog
-from ..config import Config
-from ..sync import try_refresh
+from ....catalog import Catalog
+from ....config import Config
+from ....sync import try_refresh
 
 background = Background()
 

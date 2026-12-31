@@ -7,8 +7,8 @@ from filelock import AsyncFileLock
 from .catalog import Catalog
 from .local import open_local_output
 from .models import Episode, PlaybackError, PlayedItem
-from .sonos.output import open_sonos_output
-from .sonos.output import play_episode as play_episode
+from .sonos import open_sonos_output
+from .sonos import play_episode as play_episode
 
 
 class PlaybackOutput(Protocol):
