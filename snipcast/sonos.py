@@ -7,20 +7,26 @@ from sonosify import SonosController, SpeakerClient
 
 from .models import Episode, PlaybackError
 
-
-async def _start(speaker: SpeakerClient, url: str, title: str, offset_ms: int) -> None:
-    await speaker.play_uri(url, title=title)
-    if seconds := offset_ms // 1000:
-        minutes, seconds = divmod(seconds, 60)
-        hours, minutes = divmod(minutes, 60)
-        await speaker.seek(f"{hours}:{minutes:02}:{seconds:02}")
+_PLAYBACK_TIMEOUT_SECONDS = 12
+_POLL_INTERVAL_SECONDS = 0.2
 
 
 async def play_episode(
     speaker: SpeakerClient, episode: Episode, offset_ms: int
 ) -> None:
-    """Play directly on an already resolved Sonos speaker."""
-    await _start(speaker, episode.require_audio_url(), episode.title, offset_ms)
+    await _start(
+        speaker, episode.require_audio_url(), episode.title, offset_ms=offset_ms
+    )
+
+
+async def _start(
+    speaker: SpeakerClient, url: str, title: str, *, offset_ms: int
+) -> None:
+    await speaker.play_uri(url, title=title)
+    if seconds := offset_ms // 1000:
+        minutes, seconds = divmod(seconds, 60)
+        hours, minutes = divmod(minutes, 60)
+        await speaker.seek(f"{hours}:{minutes:02}:{seconds:02}")
 
 
 class SonosOutput:
@@ -29,7 +35,7 @@ class SonosOutput:
         self.identity = identity
 
     async def play(self, url: str, title: str, offset_ms: int) -> None:
-        await _start(self.speaker, url, title, offset_ms)
+        await _start(self.speaker, url, title, offset_ms=offset_ms)
         try:
             await self._confirm(url, offset_ms)
         except TimeoutError:
@@ -45,22 +51,22 @@ class SonosOutput:
         hours, minutes, seconds = map(int, match.groups())
         return info.track_uri, ((hours * 60 + minutes) * 60 + seconds) * 1000
 
+    async def pause(self) -> None:
+        await self.speaker.pause()
+
     async def _confirm(self, url: str, offset_ms: int) -> None:
-        async with asyncio.timeout(12):
+        async with asyncio.timeout(_PLAYBACK_TIMEOUT_SECONDS):
             while True:
                 state = await self.speaker.get_transport_info()
                 if state.state == "PLAYING":
                     try:
                         current_url, position = await self.position()
                     except ValueError:
-                        pass  # The player can report PLAYING before the position is available.
+                        pass
                     else:
                         if current_url == url and position + 1000 >= offset_ms:
                             return
-                await asyncio.sleep(0.2)
-
-    async def pause(self) -> None:
-        await self.speaker.pause()
+                await asyncio.sleep(_POLL_INTERVAL_SECONDS)
 
 
 @asynccontextmanager

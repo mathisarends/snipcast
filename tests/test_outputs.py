@@ -1,7 +1,5 @@
 import asyncio
 import json
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -20,7 +18,7 @@ URL = "https://example.org/episode.mp3"
 
 
 async def test_switch_between_cli_and_service(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, local_player: AsyncMock
 ):
     config = Config(data_dir=tmp_path, default_output="local")
     catalog = await Catalog.open(tmp_path)
@@ -36,18 +34,7 @@ async def test_switch_between_cli_and_service(
     snapshot.tracks("queue", [episode])
     await catalog.replace("snipd", snapshot)
 
-    local = AsyncMock(spec=LocalOutput)
-    local.identity = "local"
-    local.position.return_value = (URL, 61123)
-
-    @asynccontextmanager
-    async def open_local(
-        directory: Path, *, launch: bool
-    ) -> AsyncGenerator[LocalOutput]:
-        assert directory == tmp_path
-        yield local
-
-    monkeypatch.setattr("snipcast.playback.open_local_output", open_local)
+    local_player.position.return_value = (URL, 61123)
     speaker = AsyncMock(spec=SpeakerClient)
     speaker.ip = "192.0.2.1"
     speaker.get_transport_info.return_value = TransportInfo(state="PLAYING")
@@ -57,22 +44,22 @@ async def test_switch_between_cli_and_service(
     monkeypatch.setattr(SonosController, "speaker", AsyncMock(return_value=speaker))
 
     await run(arguments().parse_args(["play", "ep:pilot"]), config)
-    local.play.assert_awaited_once_with(URL, "Pilot", 42000)
+    local_player.play.assert_awaited_once_with(URL, "Pilot", 42000)
     playback = PlaybackService(catalog)
     with pytest.raises(ValueError, match="same output"):
         await playback.switch("local", "local")
-    local.pause.assert_not_awaited()
+    local_player.pause.assert_not_awaited()
     speaker.get_transport_info.side_effect = TimeoutError
     with pytest.raises(ValueError, match="confirming"):
         await playback.switch("local", "sonos:Kitchen")
-    local.pause.assert_not_awaited()
+    local_player.pause.assert_not_awaited()
     speaker.get_transport_info.side_effect = None
     await run(
         arguments().parse_args(["switch", "--from", "local", "--to", "sonos:Kitchen"]),
         config,
     )
     speaker.seek.assert_awaited_with("0:01:01")
-    local.pause.assert_awaited_once()
+    local_player.pause.assert_awaited_once()
     item = await catalog.get("ep:pilot")
     assert isinstance(item, Episode) and item.position_ms == 61123
 
@@ -86,7 +73,7 @@ async def test_switch_between_cli_and_service(
         track_uri=URL, relative_time="0:01:05"
     )
     await playback.switch("sonos-ip:192.0.2.1", "local")
-    local.play.assert_awaited_with(URL, "Pilot", 65000)
+    local_player.play.assert_awaited_with(URL, "Pilot", 65000)
     speaker.pause.assert_awaited_once()
 
 

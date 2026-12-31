@@ -21,6 +21,8 @@ from mcp.shared.auth import (
 )
 from pydantic import AnyUrl, BaseModel
 
+_REQUEST_LINE_TIMEOUT_SECONDS = 5
+_LOGIN_TIMEOUT_SECONDS = 300
 ENDPOINT = "https://mcp.snipd.com/mcp"
 CALLBACK = "http://127.0.0.1:48917/callback"
 
@@ -70,8 +72,6 @@ class Credentials:
     def restore_metadata(
         self, provider: OAuthClientProvider, token: StoredToken
     ) -> None:
-        # A fresh SDK provider has neither the previous expiry nor Snipd's distinct
-        # token endpoint. Restore both before its first authenticated request.
         metadata = self._read("issuer.json", OAuthMetadata)
         if metadata:
             provider.context.oauth_metadata = metadata
@@ -101,8 +101,8 @@ class Login:
     async def open(self, url: str) -> None:
         if not self._interactive:
             raise ValueError("Sign in first with 'snipcast login'.")
-        # Discovery advertises both Snipd scopes. Request only library read access.
-        authorize = httpx2.URL(url).copy_set_param("scope", "snipd:read")
+        endpoint = httpx2.URL(url)
+        authorize = endpoint.copy_set_param("scope", "snipd:read")
         self._expected_state = authorize.params["state"]
         self._server = await asyncio.start_server(
             self._receive, "127.0.0.1", urlsplit(CALLBACK).port
@@ -119,7 +119,13 @@ class Login:
     ) -> None:
         try:
             line = (
-                (await asyncio.wait_for(reader.readline(), 5)).decode("ascii").split()
+                (
+                    await asyncio.wait_for(
+                        reader.readline(), _REQUEST_LINE_TIMEOUT_SECONDS
+                    )
+                )
+                .decode("ascii")
+                .split()
             )
             path = urlsplit(line[1]) if len(line) == 3 and line[0] == "GET" else None
             query = parse_qs(path.query) if path else {}
@@ -156,7 +162,7 @@ class Login:
             writer.close()
 
     async def callback(self) -> AuthorizationCodeResult:
-        return await asyncio.wait_for(self._result, 300)
+        return await asyncio.wait_for(self._result, _LOGIN_TIMEOUT_SECONDS)
 
     async def close(self) -> None:
         if self._server:

@@ -1,5 +1,9 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.34.0/smelt.schema.json
-version: 4
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.42.0/docs/schema/smelt.schema.json
+version: 5
+extends: [.smelt/base.yml]
+
+extensions:
+  - package:smelt-cli/dishka
 
 project:
   source_roots: [.]
@@ -20,32 +24,47 @@ architecture:
           reason: Callers can parse RSS bytes without fetching the feed over HTTP.
         - names: [sync.rss_snapshot, sync.snipd_snapshot]
           reason: Callers can build snapshots with their own clients before writing to the catalog.
-  import_graph:
-    cycles: [modules]
   layers:
-    models:
-      modules: [snipcast.models]
-      may_depend_on: []
+    models: []
+    adapters: [models]
+    services: [models, adapters]
+    endpoints: [models, adapters, services]
+  third_party:
+    snipcast.cli: [filelock, httpx, httpx2, mcp, rich, sonosify, uvicorn]
+    snipcast.server: [dishka, fastapi, fastapi_canon]
+    models: [pydantic]
+    adapters: [pydantic]
+    snipcast.auth: [httpx2, mcp]
+    snipcast.catalog: [aiosqlite]
+    snipcast.config: [platformdirs, pydantic_settings]
+    snipcast.feeds: [defusedxml, httpx]
+    snipcast.snipd: [mcp]
+    snipcast.sonos: [sonosify]
+    services: [filelock, pydantic]
+    snipcast.smapi: [defusedxml]
+    snipcast.sync: [httpx]
+    endpoints: [fastapi_canon, pydantic]
+    snipcast.features.library.infrastructure.provider: [dishka]
+    snipcast.features.playback.infrastructure.provider: [dishka]
+    snipcast.features.playback.presentation.router: [fastapi, sonosify]
+    snipcast.features.library.presentation.router: [fastapi]
+  layer_modules:
+    models: [snipcast.models]
     adapters:
-      modules:
-        - snipcast.auth
-        - snipcast.catalog
-        - snipcast.config
-        - snipcast.feeds
-        - snipcast.local
-        - snipcast.snipd
-        - snipcast.sonos
-      may_depend_on: [models]
-    services:
-      modules: [snipcast.playback, snipcast.smapi, snipcast.sync]
-      may_depend_on: [models, adapters]
-    endpoints:
-      modules: [snipcast.features]
-      may_depend_on: [models, adapters, services]
+      - snipcast.auth
+      - snipcast.catalog
+      - snipcast.config
+      - snipcast.feeds
+      - snipcast.local
+      - snipcast.snipd
+      - snipcast.sonos
+    services: [snipcast.playback, snipcast.smapi, snipcast.sync]
+    endpoints: [snipcast.features]
 
 docs:
+  allow: [README.md, "docs/*.md"]
   markdown: [README.md, "docs/*.md"]
-  budgets:
+  prose_budgets:
     README.md: 800
     "docs/*.md": 450
 
@@ -53,93 +72,6 @@ style:
   discriminator_name: type
 
 rules:
-  api/deep-reexport: on
-  api/foreign-reexport: on
-  api/misplaced-dunder-all: on
-  api/prefer-facade-import: on
-  api/reexport-convention: on
-  api/reexport-only-module: on
-  architecture/import-cycle: on
-  architecture/unclassified-module: on
-  architecture/uncovered-source: on
-  complexity/duplicate-function: on
-  complexity/duplicate-parameter-group: on
-  complexity/excess-attribute-depth: on
-  complexity/excess-constructor-decisions: on
-  complexity/excess-constructor-parameters: on
-  complexity/excess-module-imports: on
-  complexity/excess-private-definitions: on
-  complexity/forbidden-generator-unpacking: on
-  complexity/forbidden-nested-conditional: on
-  complexity/unused-definition: on
   dishka/redundant-provider: on
-  docs/excess-paragraph-words: {severity: error, max: 60}
-  docs/missing-document-budget: error
-  fastapi/missing-route-contract: on
-  fastapi/redundant-router-name: on
-  fastapi-canon/contract-in-router: on
-  fastapi-canon/redundant-channel-name: error
-  fastapi-canon/redundant-server-name: error
-  idioms/bundled-instance-assignment: on
-  idioms/conditional-dict-unpacking: on
-  idioms/duplicate-narrowing-assert: on
-  idioms/fallback-on-falsy-value: on
-  idioms/forbidden-broad-suppress: error
-  idioms/loop-invariant-collection: on
-  idioms/redundant-getattr: on
-  idioms/redundant-name-alias: on
-  layout/duplicate-module-prefix: error
-  layout/excess-module-name-parts: {severity: error, max: 2}
-  layout/misplaced-module-logger: on
-  layout/misplaced-private-constant: on
-  layout/redundant-comment: on
-  layout/redundant-module-name: on
-  meta/missing-tool-suppression-reason: on
-  meta/unused-allowance: on
-  modeling/anonymous-dict-return: on
-  modeling/dataclass-field-mutation: on
-  modeling/duplicate-class-name: on
-  modeling/duplicate-str-enum: error
-  modeling/forbidden-class-affix: on
-  modeling/mutable-field-in-frozen-dataclass: on
-  modeling/mutually-exclusive-boolean-parameters: error
-  modeling/parallel-record-fields: on
-  modeling/prefer-error-name: on
-  modeling/prefer-str-enum-discriminator: on
-  modeling/redundant-str-enum-value: on
-  modeling/str-enum-value-convention: on
-  pydantic/mutable-field-in-frozen-model: error
-  pydantic/prefer-copy-replace: error
-  pydantic/prefer-model: on
-  pydantic/prefer-secret-type: on
-  pydantic/type-adapter-naming-convention: error
-  tests/duplicate-test-double: on
-  tests/echoed-expectation: on
-  tests/elapsed-time-assertion: on
-  tests/fixture-shadowing: on
-  tests/forbidden-test-import: error
-  tests/missing-await-assertion: on
-  tests/missing-mock-spec: on
-  tests/missing-outcome-check: on
-  tests/missing-skip-reason: on
-  tests/nondeterministic-data: on
-  tests/parameter-dependent-branch: on
-  tests/private-access: on
-  tests/real-time-wait: on
-  tests/stubbed-subject: on
-  tests/unbounded-wait: on
-  tests/vacuous-assertion: on
-  typing/deprecated-async-contextmanager-return: on
-  typing/duplicate-annotated-type: error
-  typing/duplicate-literal-type: on
-  typing/implicit-keyword-contract: on
-  typing/literal-duplicates-enum: on
-  typing/prefer-inline-type-parameters: on
-  typing/prefer-self-return: error
-  typing/prefer-unquoted-annotations: on
-  typing/redundant-optional-collection: error
-  typing/untyped-dict-field: on
-  typing/untyped-dict-return: on
-  visibility/foreign-private-access: on
-  visibility/prefer-private-symbol: on
-  visibility/redundant-private-delegate: on
+  docs/missing-document-budget: on
+  layout/excess-module-name-parts: {max: 2}

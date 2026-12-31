@@ -1,5 +1,3 @@
-"""Control the private mpv instance shared by CLI and server for one library."""
-
 import asyncio
 import hashlib
 import json
@@ -15,6 +13,9 @@ from pydantic import JsonValue
 
 from .models import PlaybackError
 
+_START_TIMEOUT_SECONDS = 8
+_CONNECT_RETRY_SECONDS = 0.05
+
 
 class LocalOutput:
     identity = "local"
@@ -23,22 +24,22 @@ class LocalOutput:
         self._reader = reader
         self._writer = writer
 
-    async def _message(self) -> dict[str, JsonValue]:
-        line = await self._reader.readline()
-        if not line:
-            raise ConnectionError("The local mpv player disconnected.")
-        message = json.loads(line)
-        if not isinstance(message, dict):
-            raise PlaybackError("Expected a JSON object from the local mpv player.")
-        return message
+    async def _confirm(self, url: str, offset_ms: int) -> None:
+        current_url, position = await self.position()
+        if (
+            current_url != url
+            or position + 1000 < offset_ms
+            or await self._command("get_property", "pause")
+        ):
+            raise PlaybackError(
+                "mpv could not start the requested episode at its playback position."
+            )
 
     async def _command(
         self, *args: object, wait_for_playback: bool = False
     ) -> JsonValue:
         self._writer.write(json.dumps({"command": args}).encode() + b"\n")
         await self._writer.drain()
-        # mpv acknowledges loadfile independently of media loading. Events can
-        # arrive on either side of the command reply on the same connection.
         acknowledged = started = restarted = False
         data = None
         async with asyncio.timeout(20 if wait_for_playback else 5):
@@ -59,6 +60,15 @@ class LocalOutput:
                     )
         return data
 
+    async def _message(self) -> dict[str, JsonValue]:
+        line = await self._reader.readline()
+        if not line:
+            raise ConnectionError("The local mpv player disconnected.")
+        message = json.loads(line)
+        if not isinstance(message, dict):
+            raise PlaybackError("Expected a JSON object from the local mpv player.")
+        return message
+
     async def play(self, url: str, title: str, offset_ms: int) -> None:
         options = {
             "start": str(offset_ms / 1000),
@@ -74,17 +84,6 @@ class LocalOutput:
             with suppress(OSError, TimeoutError, ValueError):
                 await self._command("stop")
             raise
-
-    async def _confirm(self, url: str, offset_ms: int) -> None:
-        current_url, position = await self.position()
-        if (
-            current_url != url
-            or position + 1000 < offset_ms
-            or await self._command("get_property", "pause")
-        ):
-            raise PlaybackError(
-                "mpv could not start the requested episode at its playback position."
-            )
 
     async def position(self) -> tuple[str, int]:
         url = await self._command("get_property", "path")
@@ -102,20 +101,6 @@ class LocalOutput:
 
     async def pause(self) -> None:
         await self._command("set_property", "pause", True)
-
-
-async def _connect(endpoint: str) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
-    if sys.platform == "win32":
-        loop = asyncio.get_running_loop()
-        if not isinstance(loop, asyncio.ProactorEventLoop):
-            raise PlaybackError(
-                "Local playback on Windows requires the asyncio Proactor event loop."
-            )
-        reader = asyncio.StreamReader()
-        protocol = asyncio.StreamReaderProtocol(reader)
-        transport, _ = await loop.create_pipe_connection(lambda: protocol, endpoint)
-        return reader, asyncio.StreamWriter(transport, protocol, reader, loop)
-    return await asyncio.open_unix_connection(endpoint)
 
 
 async def _connect_or_launch(
@@ -147,18 +132,32 @@ async def _connect_or_launch(
             "Install mpv 0.38 or newer on the Snipcast host for local playback."
         ) from None
     try:
-        async with asyncio.timeout(8):
+        async with asyncio.timeout(_START_TIMEOUT_SECONDS):
             while True:
                 if player.poll() is not None:
                     raise PlaybackError("mpv exited before opening its control socket.")
                 try:
                     return await _connect(endpoint)
                 except (FileNotFoundError, ConnectionRefusedError):
-                    await asyncio.sleep(0.05)
+                    await asyncio.sleep(_CONNECT_RETRY_SECONDS)
     except BaseException:
         if player.poll() is None:
             player.terminate()
         raise
+
+
+async def _connect(endpoint: str) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    if sys.platform == "win32":
+        loop = asyncio.get_running_loop()
+        if not isinstance(loop, asyncio.ProactorEventLoop):
+            raise PlaybackError(
+                "Local playback on Windows requires the asyncio Proactor event loop."
+            )
+        reader = asyncio.StreamReader()
+        protocol = asyncio.StreamReaderProtocol(reader)
+        transport, _ = await loop.create_pipe_connection(lambda: protocol, endpoint)
+        return reader, asyncio.StreamWriter(transport, protocol, reader, loop)
+    return await asyncio.open_unix_connection(endpoint)
 
 
 @asynccontextmanager

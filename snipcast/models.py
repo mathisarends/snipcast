@@ -7,7 +7,7 @@ type Identifier = Annotated[str, Field(min_length=1, max_length=240)]
 
 
 class PlaybackError(ValueError):
-    """Playback cannot continue. The message tells the listener why."""
+    pass
 
 
 class Show(BaseModel):

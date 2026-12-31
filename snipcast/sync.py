@@ -16,6 +16,8 @@ from .snipd import Snipd
 
 logger = logging.getLogger(__name__)
 
+_LOOKUP_INTERVAL_SECONDS = 3.1
+
 
 class DirectoryShow(BaseModel):
     collectionName: str = ""
@@ -33,7 +35,7 @@ class FeedDirectory:
 
     async def find(self, title: str) -> AnyHttpUrl | None:
         await asyncio.sleep(max(0, self._next_lookup - monotonic()))
-        self._next_lookup = monotonic() + 3.1
+        self._next_lookup = monotonic() + _LOOKUP_INTERVAL_SECONDS
         response = await self._http.get(
             "https://itunes.apple.com/search",
             params={
@@ -53,6 +55,37 @@ class FeedDirectory:
             and r.collectionName.casefold().strip() == title.casefold().strip()
         }
         return urls.pop() if len(urls) == 1 else None
+
+
+async def try_refresh(catalog: Catalog, config: Config) -> None:
+    try:
+        if await Credentials(config.data_dir).get_tokens():
+            await refresh(catalog, config)
+    except Timeout:
+        logger.info("A library refresh is already running")
+    except Exception as exc:
+        logger.warning(
+            "Snipd refresh failed (%s). Run 'snipcast sync' for details.",
+            type(exc).__name__,
+        )
+
+
+async def refresh(
+    catalog: Catalog, config: Config, *, rss_only: bool = False
+) -> Snapshot:
+    source = "rss" if rss_only else "snipd"
+    with FileLock(config.data_dir / f"{source}.lock", timeout=0):
+        async with httpx.AsyncClient(
+            timeout=30, headers={"User-Agent": "Snipcast/0.1 (podcast RSS reader)"}
+        ) as http:
+            if rss_only:
+                snapshot = await rss_snapshot(http, config)
+            else:
+                async with session(config.data_dir) as client:
+                    snipd = await Snipd.connect(client)
+                    snapshot = await snipd_snapshot(snipd, http, config)
+        await catalog.replace(source, snapshot)
+        return snapshot
 
 
 async def snipd_snapshot(
@@ -130,35 +163,3 @@ async def rss_snapshot(http: httpx.AsyncClient, config: Config) -> Snapshot:
         snapshot.folder(folder, "feeds")
         snapshot.tracks(folder.id, episodes[: config.episodes_per_show])
     return snapshot
-
-
-async def refresh(
-    catalog: Catalog, config: Config, *, rss_only: bool = False
-) -> Snapshot:
-    source = "rss" if rss_only else "snipd"
-    with FileLock(config.data_dir / f"{source}.lock", timeout=0):
-        async with httpx.AsyncClient(
-            timeout=30, headers={"User-Agent": "Snipcast/0.1 (podcast RSS reader)"}
-        ) as http:
-            if rss_only:
-                snapshot = await rss_snapshot(http, config)
-            else:
-                async with session(config.data_dir) as client:
-                    snapshot = await snipd_snapshot(
-                        await Snipd.connect(client), http, config
-                    )
-        await catalog.replace(source, snapshot)
-        return snapshot
-
-
-async def try_refresh(catalog: Catalog, config: Config) -> None:
-    try:
-        if await Credentials(config.data_dir).get_tokens():
-            await refresh(catalog, config)
-    except Timeout:
-        logger.info("A library refresh is already running")
-    except Exception as exc:
-        logger.warning(
-            "Snipd refresh failed (%s). Run 'snipcast sync' for details.",
-            type(exc).__name__,
-        )

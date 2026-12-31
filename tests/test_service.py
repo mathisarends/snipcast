@@ -32,8 +32,8 @@ def test_sonos_http_contract(tmp_path: Path):
     soap = paths["/smapi"]["post"]
     assert soap["operationId"] == "soap"
     assert "text/xml" in soap["requestBody"]["content"]
-    for status in ("200", "500"):
-        assert set(soap["responses"][status]["content"]) == {"text/xml"}
+    assert set(soap["responses"]["200"]["content"]) == {"text/xml"}
+    assert set(soap["responses"]["500"]["content"]) == {"text/xml"}
     reporting = paths["/v2.3/report/timePlayed"]["post"]
     assert reporting["operationId"] == "time_played"
     assert reporting["responses"]["200"]["content"]["application/json"]["schema"] == {
@@ -178,7 +178,6 @@ async def test_mcp_to_sonos_browse_playback_and_resume(tmp_path: Path):
         metadata = await call(client, "getMediaMetadata", id="ep:pilot")
         assert metadata.findtext(".//{*}semanticType") == "episode.podcast"
 
-    # Exercise the released sonosify client, including its actual SOAP serialization.
     commands = []
 
     def av_transport(req: httpx2.Request) -> httpx2.Response:

@@ -1,4 +1,5 @@
 import sqlite3
+from typing import NamedTuple
 from xml.etree import ElementTree as ET
 
 from defusedxml.common import DefusedXmlException
@@ -19,96 +20,11 @@ class BrowseRange(BaseModel):
     count: int = Field(ge=0, le=2**31 - 1)
 
 
-def _element(
-    parent: ET.Element, tag: str, value: str | int | None = None
-) -> ET.Element:
-    child = ET.SubElement(parent, f"{{{SONOS}}}{tag}")
-    if value is not None:
-        child.text = str(value)
-    return child
-
-
-def _position(parent: ET.Element, episode: Episode, offset: int) -> None:
-    node = _element(parent, "positionInformation")
-    _element(node, "id", f"ep:{episode.id}")
-    _element(node, "index", 0)
-    _element(node, "offsetMillis", min(offset, 2**31 - 1))
-    _element(node, "isCompleted", "true" if episode.completed else "false")
-
-
-_GERMAN_TITLES = {
-    "queue": "Warteschlange",
-    "favorites": "Favoriten",
-    "shows": "Abonnierte Podcasts",
-    "feeds": "RSS-Podcasts",
-}
-
-
-def _write_item(
-    parent: ET.Element, item: Item, language: str, *, wrapped: bool = True
-) -> None:
-    if isinstance(item, Folder):
-        node = _element(parent, "mediaCollection") if wrapped else parent
-        _element(node, "id", item.id)
-        _element(node, "itemType", "show" if item.podcast else "container")
-        if item.podcast:
-            _element(node, "semanticType", "podcast")
-        title = (
-            _GERMAN_TITLES.get(item.id, item.title) if language == "de" else item.title
-        )
-        _element(node, "title", title)
-        if item.summary:
-            _element(node, "summary", item.summary[:4096])
-        _element(node, "canPlay", "false")
-        _element(node, "canEnumerate", "true")
-        if item.image:
-            _element(node, "albumArtURI", str(item.image))
-        return
-    node = _element(parent, "mediaMetadata") if wrapped else parent
-    _element(node, "id", f"ep:{item.id}")
-    _element(node, "itemType", "track")
-    _element(node, "semanticType", "episode.podcast")
-    _element(node, "title", item.title)
-    if item.summary:
-        _element(node, "summary", item.summary[:4096])
-    _position(node, item, item.position_ms or 0)
-    if item.released:
-        _element(node, "releaseDate", item.released.isoformat())
-    _element(
-        node,
-        "mimeType",
-        item.audio.mime_type if item.audio else "application/octet-stream",
-    )
-    track = _element(node, "trackMetadata")
-    prefix = "feed" if item.id.startswith("rss-") else "show"
-    _element(track, "podcastId", f"{prefix}:{item.show_id}")
-    _element(track, "podcast", item.show_title)
-    if item.duration_seconds is not None:
-        _element(track, "duration", item.duration_seconds)
-    if item.image:
-        _element(track, "albumArtURI", str(item.image))
-    _element(track, "canPlay", "true" if item.audio else "false")
-    _element(track, "canResume", "true")
-    _element(track, "canSeek", "true")
-
-
-def _envelope() -> tuple[ET.Element, ET.Element]:
-    root = ET.Element(f"{{{SOAP}}}Envelope")
-    return root, ET.SubElement(root, f"{{{SOAP}}}Body")
-
-
-def fault(code: str, message: str) -> bytes:
-    root, body = _envelope()
-    node = ET.SubElement(body, f"{{{SOAP}}}Fault")
-    ET.SubElement(node, "faultcode").text = code
-    ET.SubElement(node, "faultstring").text = message
-    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
-
-
 async def _dispatch(
     catalog: Catalog,
     method: str,
     params: ET.Element,
+    *,
     response: ET.Element,
     language: str,
 ) -> None:
@@ -126,9 +42,8 @@ async def _dispatch(
     result = _element(response, f"{method}Result")
     match method:
         case "getMetadata":
-            page = BrowseRange.model_validate(
-                {c.tag.removeprefix(f"{{{SONOS}}}"): c.text for c in params}
-            )
+            fields = {c.tag.removeprefix(f"{{{SONOS}}}"): c.text for c in params}
+            page = BrowseRange.model_validate(fields)
             if isinstance(item, Folder):
                 total, items = await catalog.browse(key, page.index, page.count)
             else:
@@ -163,8 +78,88 @@ async def _dispatch(
             raise ValueError("Unknown SOAP operation")
 
 
+def _write_item(
+    parent: ET.Element, item: Item, language: str, *, wrapped: bool = True
+) -> None:
+    if isinstance(item, Folder):
+        node = _element(parent, "mediaCollection") if wrapped else parent
+        _write_folder(node, item, language)
+        return
+    node = _element(parent, "mediaMetadata") if wrapped else parent
+    _element(node, "id", f"ep:{item.id}")
+    _element(node, "itemType", "track")
+    _element(node, "semanticType", "episode.podcast")
+    _element(node, "title", item.title)
+    if item.summary:
+        _element(node, "summary", item.summary[:4096])
+    _position(node, item, item.position_ms or 0)
+    if item.released:
+        _element(node, "releaseDate", item.released.isoformat())
+    _element(
+        node,
+        "mimeType",
+        item.audio.mime_type if item.audio else "application/octet-stream",
+    )
+    track = _element(node, "trackMetadata")
+    prefix = "feed" if item.id.startswith("rss-") else "show"
+    _element(track, "podcastId", f"{prefix}:{item.show_id}")
+    _element(track, "podcast", item.show_title)
+    if item.duration_seconds is not None:
+        _element(track, "duration", item.duration_seconds)
+    if item.image:
+        _element(track, "albumArtURI", str(item.image))
+    _element(track, "canPlay", "true" if item.audio else "false")
+    _element(track, "canResume", "true")
+    _element(track, "canSeek", "true")
+
+
+def _position(parent: ET.Element, episode: Episode, offset: int) -> None:
+    node = _element(parent, "positionInformation")
+    _element(node, "id", f"ep:{episode.id}")
+    _element(node, "index", 0)
+    _element(node, "offsetMillis", min(offset, 2**31 - 1))
+    _element(node, "isCompleted", "true" if episode.completed else "false")
+
+
+def _write_folder(node: ET.Element, item: Folder, language: str) -> None:
+    _element(node, "id", item.id)
+    _element(node, "itemType", "show" if item.podcast else "container")
+    if item.podcast:
+        _element(node, "semanticType", "podcast")
+    title = _GERMAN_TITLES.get(item.id, item.title) if language == "de" else item.title
+    _element(node, "title", title)
+    if item.summary:
+        _element(node, "summary", item.summary[:4096])
+    _element(node, "canPlay", "false")
+    _element(node, "canEnumerate", "true")
+    if item.image:
+        _element(node, "albumArtURI", str(item.image))
+
+
+def _element(
+    parent: ET.Element, tag: str, value: str | int | None = None
+) -> ET.Element:
+    child = ET.SubElement(parent, f"{{{SONOS}}}{tag}")
+    if value is not None:
+        child.text = str(value)
+    return child
+
+
+_GERMAN_TITLES = {
+    "queue": "Warteschlange",
+    "favorites": "Favoriten",
+    "shows": "Abonnierte Podcasts",
+    "feeds": "RSS-Podcasts",
+}
+
+
+class _Envelope(NamedTuple):
+    root: ET.Element
+    body: ET.Element
+
+
 async def handle(
-    catalog: Catalog, body: bytes, action: str, language: str = "en"
+    catalog: Catalog, body: bytes, action: str, *, language: str = "en"
 ) -> tuple[int, bytes]:
     try:
         request: ET.Element = fromstring(body, forbid_dtd=True)
@@ -179,7 +174,11 @@ async def handle(
             raise ValueError("SOAPAction must match the request")
         root, reply = _envelope()
         await _dispatch(
-            catalog, method, params, _element(reply, f"{method}Response"), language
+            catalog,
+            method,
+            params,
+            response=_element(reply, f"{method}Response"),
+            language=language,
         )
         return 200, ET.tostring(root, encoding="utf-8", xml_declaration=True)
     except KeyError:
@@ -192,3 +191,16 @@ async def handle(
         return 500, fault(
             "Server.ServiceUnavailable", "The catalog is temporarily unavailable."
         )
+
+
+def fault(code: str, message: str) -> bytes:
+    root, body = _envelope()
+    node = ET.SubElement(body, f"{{{SOAP}}}Fault")
+    ET.SubElement(node, "faultcode").text = code
+    ET.SubElement(node, "faultstring").text = message
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def _envelope() -> _Envelope:
+    root = ET.Element(f"{{{SOAP}}}Envelope")
+    return _Envelope(root, ET.SubElement(root, f"{{{SOAP}}}Body"))

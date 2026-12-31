@@ -35,18 +35,22 @@ class RemoteEpisode(BaseModel):
         audio = None
         if self.audio_url and self.mime_type and self.mime_type.startswith("audio/"):
             audio = Audio(url=self.audio_url, mime_type=self.mime_type)
+        duration = (
+            int(self.duration_seconds) if self.duration_seconds is not None else None
+        )
+        position_ms = (
+            round(self.playback_position_seconds * 1000)
+            if self.playback_position_seconds is not None
+            else None
+        )
         return Episode(
             id=self.episode_id,
             title=self.title,
             show_id=self.show_id,
             show_title=self.show_title,
             released=self.publish_ts,
-            duration_seconds=int(self.duration_seconds)
-            if self.duration_seconds is not None
-            else None,
-            position_ms=round(self.playback_position_seconds * 1000)
-            if self.playback_position_seconds is not None
-            else None,
+            duration_seconds=duration,
+            position_ms=position_ms,
             guid=self.guid,
             image=self.image_url,
             audio=audio,
@@ -149,7 +153,8 @@ class Snipd:
                 args["limit"] = size
             if "offset" in fields:
                 args["offset"] = offset
-            page = Page.from_result(name, await self._client.call_tool(name, args))
+            result = await self._client.call_tool(name, args)
+            page = Page.from_result(name, result)
             for row in page.items:
                 yield row
                 returned += 1
@@ -178,7 +183,6 @@ class Snipd:
             nested = row.get("episode")
             fields = {**nested, **row} if isinstance(nested, dict) else {**row}
             if show is not None:
-                # Snipd omits the show from episodes requested for a single show.
                 fields.setdefault("show_id", show.id)
                 fields.setdefault("show_title", show.title)
             episodes.append(RemoteEpisode.model_validate(fields).episode())
