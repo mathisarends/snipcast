@@ -1,14 +1,14 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 from filelock import AsyncFileLock
 
 from .catalog import Catalog
 from .local import open_local_output
 from .models import Episode, PlaybackError, PlayedItem
-from .sonos.output import open_sonos_output
-from .sonos.output import play_episode as play_episode
+from .sonos import open_sonos_output
+from .sonos import play_episode as play_episode
 
 
 class PlaybackOutput(Protocol):
@@ -29,6 +29,12 @@ def select_output(output: str | None, room: str | None, default: str | None) -> 
     if not output:
         raise PlaybackError("Choose an output, e.g. local or sonos:Kitchen.")
     return output
+
+
+class _CurrentTrack(NamedTuple):
+    episode: Episode
+    url: str
+    position_ms: int
 
 
 class PlaybackService:
@@ -64,13 +70,6 @@ class PlaybackService:
                 await self._catalog.set_output_episode(output.identity, episode_id)
         return item.title
 
-    async def _current(self, output: PlaybackOutput) -> tuple[Episode, str, int]:
-        episode = await self._catalog.output_episode(output.identity)
-        url, position = await output.position()
-        if url != episode.require_audio_url():
-            raise PlaybackError("The source has changed to another track.")
-        return episode, url, position
-
     async def pause(self, target: str) -> str:
         async with self._lock, self._open(target) as output:
             episode, _, position = await self._current(output)
@@ -95,6 +94,13 @@ class PlaybackService:
                 await origin.pause()
                 await self._save(episode, position)
         return episode.title
+
+    async def _current(self, output: PlaybackOutput) -> _CurrentTrack:
+        episode = await self._catalog.output_episode(output.identity)
+        url, position = await output.position()
+        if url != episode.require_audio_url():
+            raise PlaybackError("The source has changed to another track.")
+        return _CurrentTrack(episode, url, position)
 
     async def _save(self, episode: Episode, position: int) -> None:
         await self._catalog.save_positions(

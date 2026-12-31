@@ -42,22 +42,35 @@ def _seconds(value: str | None) -> int | None:
     return result
 
 
+async def fetch_feed(
+    http: httpx.AsyncClient, show_id: str, url: AnyHttpUrl
+) -> tuple[Show, list[Episode]]:
+    async with http.stream("GET", str(url), follow_redirects=True) as response:
+        response.raise_for_status()
+        body = bytearray()
+        async for chunk in response.aiter_bytes():
+            body.extend(chunk)
+            if len(body) > 32 * 1024 * 1024:
+                raise ValueError(f"RSS feed for {show_id} exceeds 32 MiB")
+    return parse_feed(bytes(body), show_id, str(response.url))
+
+
 def parse_feed(content: bytes, show_id: str, url: str) -> tuple[Show, list[Episode]]:
     channel = fromstring(content).find("channel")
     if channel is None:
         raise ValueError(f"No RSS channel for show {show_id}")
     channel_cover = channel.find(f"{_ITUNES}image")
+    cover_url = (
+        channel_cover.get("href")
+        if channel_cover is not None
+        else channel.findtext("image/url")
+    )
     show = Show(
         id=show_id,
         title=channel.findtext("title") or show_id,
         feed_url=AnyHttpUrl(url),
         summary=channel.findtext("description") or "",
-        image=_http_url(
-            url,
-            channel_cover.get("href")
-            if channel_cover is not None
-            else channel.findtext("image/url"),
-        ),
+        image=_http_url(url, cover_url),
     )
     episodes: dict[str, Episode] = {}
     for item in channel.findall("item"):
@@ -88,19 +101,6 @@ def parse_feed(content: bytes, show_id: str, url: str) -> tuple[Show, list[Episo
             ),
         )
     return show, list(episodes.values())
-
-
-async def fetch_feed(
-    http: httpx.AsyncClient, show_id: str, url: AnyHttpUrl
-) -> tuple[Show, list[Episode]]:
-    async with http.stream("GET", str(url), follow_redirects=True) as response:
-        response.raise_for_status()
-        body = bytearray()
-        async for chunk in response.aiter_bytes():
-            body.extend(chunk)
-            if len(body) > 32 * 1024 * 1024:
-                raise ValueError(f"RSS feed for {show_id} exceeds 32 MiB")
-    return parse_feed(bytes(body), show_id, str(response.url))
 
 
 def match_episode(episode: Episode, feed: list[Episode]) -> Episode:

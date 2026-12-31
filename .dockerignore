@@ -3,5 +3,6 @@
 !uv.lock
 !README.md
 !snipcast/
-!snipcast/*.py
+!snipcast/**/*.py
+!snipcast/catalog.sql
 !snipcast/py.typed

@@ -1,39 +1,34 @@
 from dishka import Provider, Scope
 from fastapi import FastAPI
-from fastapi_canon import BackgroundOptions, Composition, ErrorOptions, Feature
+from fastapi_canon import Application, ErrorOptions
 from fastapi_canon.integrations.mcp import Mcp
 
-from .catalog import Catalog
 from .config import Config
-from .mcp import mcp_feature
-from .sonos import sonos_feature
+from .features.library.feature import feature as library
+from .features.library.presentation.background import background
+from .features.playback.feature import feature as playback
 
-
-async def _open_catalog(config: Config) -> Catalog:
-    return await Catalog.open(config.data_dir)
+application = Application(
+    "Snipcast",
+    features=[library, playback],
+    integrations=[Mcp(stateless_http=True)],
+    errors=ErrorOptions(
+        include_validation_errors=False,
+        include_http_exceptions=False,
+        include_unhandled_errors=False,
+    ),
+    background=[background],
+    grace_seconds=0,
+)
 
 
 def create_app(config: Config) -> FastAPI:
-    provider = Provider(scope=Scope.APP)
-    provider.provide(lambda: config, provides=Config)
-    provider.provide(_open_catalog)
-    library = Feature(name="library", providers=[provider])
-
+    settings = Provider(scope=Scope.APP)
+    settings.provide(lambda: config, provides=Config)
     app = FastAPI(
         title="Snipcast",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
     )
-    composition = Composition(
-        features=[library, sonos_feature, mcp_feature],
-        mcp=Mcp(stateless_http=True),
-        # Preserve the existing HTTP and validation error bodies for Sonos clients.
-        errors=ErrorOptions(
-            include_validation_error=False,
-            include_http_exceptions=False,
-            include_unhandled_error=False,
-        ),
-    )
-    # Cancel a running refresh at once so the server stops without a delay.
-    return composition.build(app, background=BackgroundOptions(grace_seconds=0))
+    return application.override(settings).build(app)

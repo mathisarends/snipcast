@@ -1,7 +1,7 @@
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
-from ..models import PlayedItem
+from snipcast.models import PlayedItem
 
 
 class ReportingEndpoint(BaseModel):

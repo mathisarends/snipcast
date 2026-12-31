@@ -1,51 +1,52 @@
+from typing import Annotated, Literal
+
 from fastapi import Request, Response
 from fastapi_canon import Inject, Router
+from pydantic import Field, NonNegativeInt
 
-from .. import smapi
-from ..catalog import Catalog
-from ..config import Config
-from .schemas import (
-    Manifest,
-    PlaybackReport,
-    PlaybackReportResponse,
-    ReportingEndpoint,
-    ReportingPreferences,
-)
+from snipcast import smapi
+from snipcast.catalog import Catalog
+from snipcast.models import Episode
+
+from .schemas import EpisodePage, EpisodeSummary
 
 
 class SoapResponse(Response):
     media_type = "text/xml"
 
 
-router = Router()
+router = Router(namespace="snipcast")
 XML_CONTENT = {"text/xml": {"schema": {"type": "string"}}}
 
 
-@router.get(
-    "/manifest", operation_id="manifest", status_code=200, response_model=Manifest
+@router.mcp.tool(
+    description="List episodes in saved order from the synced Snipd queue or favorites."
 )
-def manifest(request: Request, config: Inject[Config]) -> Manifest:
-    base = str(config.public_url or request.base_url).rstrip("/")
-    return Manifest(endpoints=[ReportingEndpoint(uri=f"{base}/v2.3/report")])
-
-
-@router.post(
-    "/v2.3/report/timePlayed",
-    operation_id="time_played",
-    status_code=200,
-    response_model=PlaybackReportResponse,
-)
-async def time_played(
-    report: PlaybackReport, catalog: Inject[Catalog]
-) -> PlaybackReportResponse:
-    await catalog.save_positions(report.items)
-    return PlaybackReportResponse(reports=ReportingPreferences())
+async def browse_episodes(
+    catalog: Inject[Catalog],
+    *,
+    collection: Literal["queue", "favorites"] = "queue",
+    offset: NonNegativeInt = 0,
+    limit: Annotated[int, Field(ge=1, le=100)] = 20,
+) -> EpisodePage:
+    total, items = await catalog.browse(collection, offset, limit)
+    episodes = [
+        EpisodeSummary(
+            episode_id=f"ep:{item.id}",
+            title=item.title,
+            show_title=item.show_title,
+            playable=item.audio is not None,
+            resume_ms=item.resume_ms,
+        )
+        for item in items
+        if isinstance(item, Episode)
+    ]
+    return EpisodePage(total=total, episodes=episodes)
 
 
 @router.post(
     "/smapi",
     operation_id="soap",
-    status_code=200,
     response_model=None,
     response_class=SoapResponse,
     openapi_extra={
@@ -81,6 +82,6 @@ async def soap(request: Request, catalog: Inject[Catalog]) -> SoapResponse:
             catalog,
             bytes(body),
             request.headers.get("SOAPAction", ""),
-            language,
+            language=language,
         )
     return SoapResponse(content=xml, status_code=status)

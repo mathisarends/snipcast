@@ -1,6 +1,7 @@
 import hashlib
 import json
 from base64 import urlsafe_b64encode
+from contextlib import AsyncExitStack
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import urlopen
@@ -109,13 +110,12 @@ async def test_pkce_login_and_later_unattended_refresh(
         )
         if token := await storage.get_tokens():
             storage.restore_metadata(provider, token)
-        try:
+        async with AsyncExitStack() as stack:
+            stack.push_async_callback(login.close)
             async with httpx2.AsyncClient(
                 auth=provider, transport=httpx2.MockTransport(endpoints)
             ) as client:
                 response = await client.post(resource)
                 response.raise_for_status()
             storage.save_metadata(provider)
-        finally:
-            await login.close()
     assert grants == ["authorization_code", "refresh_token"]

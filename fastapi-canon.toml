@@ -1,0 +1,17 @@
+app = "snipcast.server:application"
+
+[checks.structure]
+roots = ["."]
+features = ["snipcast.features"]
+select = ["ALL"]
+fail-on = "note"
+
+[checks.errors]
+roots = ["."]
+fail-on = "note"
+require-complete = true
+
+[checks.composition]
+fail-on = "warning"
+require-complete = true
+require-installed = ["snipcast.features"]

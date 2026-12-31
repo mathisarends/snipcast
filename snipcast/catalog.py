@@ -1,9 +1,9 @@
 import copy
-from collections.abc import AsyncGenerator, Iterable
+from collections.abc import AsyncGenerator, Iterable, Iterator
 from contextlib import asynccontextmanager
 from importlib.resources import files
 from pathlib import Path
-from typing import Self
+from typing import NamedTuple, Self
 
 import aiosqlite
 from pydantic import AnyHttpUrl, BaseModel, Field
@@ -77,23 +77,9 @@ class Catalog:
             )
             await db.executemany(
                 "INSERT INTO members VALUES (?,?,?,?)",
-                (
-                    (source, parent, n, child)
-                    for parent, children in snapshot.members.items()
-                    for n, child in enumerate(dict.fromkeys(children))
-                ),
+                _member_rows(source, snapshot),
             )
             await db.execute("UPDATE revisions SET value=value+1")
-
-    @staticmethod
-    def _item(row: aiosqlite.Row) -> Item:
-        key, payload, offset = row
-        if key.startswith("ep:"):
-            episode = Episode.model_validate_json(payload)
-            return (
-                episode if offset is None else copy.replace(episode, position_ms=offset)
-            )
-        return Folder.model_validate_json(payload)
 
     async def get(self, key: str) -> Item:
         if key == "root":
@@ -106,7 +92,7 @@ class Catalog:
                 row = await cursor.fetchone()
         if row is None:
             raise UnknownItemError(key)
-        return self._item(row)
+        return _item(row)
 
     async def browse(
         self, parent: str, index: int, count: int
@@ -124,7 +110,7 @@ class Catalog:
             """,
                 (parent, count, index),
             )
-        return count_row[0], [self._item(row) for row in rows]
+        return count_row[0], [_item(row) for row in rows]
 
     async def save_positions(self, updates: Iterable[PlayedItem]) -> None:
         async with self.connect() as db:
@@ -189,3 +175,24 @@ class Catalog:
         async with self.connect() as db:
             (row,) = await db.execute_fetchall("SELECT value FROM revisions")
             return str(row[0])
+
+
+def _item(row: aiosqlite.Row) -> Item:
+    key, payload, offset = row
+    if key.startswith("ep:"):
+        episode = Episode.model_validate_json(payload)
+        return episode if offset is None else copy.replace(episode, position_ms=offset)
+    return Folder.model_validate_json(payload)
+
+
+class _MemberRow(NamedTuple):
+    source: str
+    parent: str
+    ordinal: int
+    child: str
+
+
+def _member_rows(source: str, snapshot: Snapshot) -> Iterator[_MemberRow]:
+    for parent, children in snapshot.members.items():
+        for ordinal, child in enumerate(dict.fromkeys(children)):
+            yield _MemberRow(source, parent, ordinal, child)

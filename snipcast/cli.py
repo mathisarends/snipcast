@@ -24,6 +24,34 @@ from .snipd import Snipd
 from .sync import refresh
 
 
+def main() -> None:
+    args = arguments().parse_args()
+    try:
+        config = Config.load(args.config)
+        if args.command == "serve":
+            from .server import create_app
+
+            uvicorn.run(create_app(config), host=args.host, port=args.port)
+        else:
+            asyncio.run(run(args, config))
+    except (
+        ValueError,
+        KeyError,
+        OSError,
+        sqlite3.Error,
+        ParseError,
+        httpx.HTTPError,
+        httpx2.HTTPError,
+        SonosifyError,
+        MCPError,
+        ExceptionGroup,
+    ) as exc:
+        print(f"Snipcast: {_error_message(exc)}", file=sys.stderr)
+        raise SystemExit(1) from None
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
+
+
 def arguments() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="snipcast", description="Your Snipd podcasts on local and Sonos outputs."
@@ -84,7 +112,58 @@ def arguments() -> argparse.ArgumentParser:
     return parser
 
 
-async def list_items(catalog: Catalog, folder: str, offset: int, limit: int) -> None:
+async def run(args: argparse.Namespace, config: Config) -> None:
+    if args.command == "login":
+        config.data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with FileLock(config.data_dir / "snipd.lock", timeout=0):
+            async with session(config.data_dir, interactive=True) as client:
+                await Snipd.connect(client)
+        print("Connected to Snipd. Run 'snipcast sync' to import your library.")
+        return
+    if args.command == "speakers":
+        async with SonosController() as controller:
+            system = await controller.discover()
+            for room in system.speakers:
+                if not room.invisible:
+                    print(f"{room.room_name}\t{room.ip}")
+        return
+    catalog = await Catalog.open(config.data_dir)
+    if args.command == "sync":
+        snapshot = await refresh(catalog, config, rss_only=args.rss_only)
+        count = len(snapshot.episodes)
+        ready = sum(ep.audio is not None for ep in snapshot.episodes.values())
+        print(f"Imported {count} episodes. {ready} ready to play.")
+        missing = {
+            ep.show_id: ep.show_title
+            for ep in snapshot.episodes.values()
+            if not ep.audio
+        }
+        for show_id, name in missing.items():
+            print(
+                f"Unmatched episodes: {name} ({show_id}). Check the RSS mapping under [feeds]."
+            )
+    elif args.command == "browse":
+        await list_items(catalog, args.id, offset=args.offset, limit=args.limit)
+    elif args.command == "switch":
+        playback = PlaybackService(catalog)
+        title = await playback.switch(args.source, args.destination)
+        print(f"Playing {title} on {args.destination}.")
+    elif args.command in {"play", "pause"}:
+        target = select_output(
+            f"sonos-ip:{args.ip}" if args.ip else args.output,
+            args.room,
+            config.default_output,
+        )
+        playback = PlaybackService(catalog)
+        if args.command == "pause":
+            title = await playback.pause(target)
+            print(f"Paused {title} on {target}.")
+        else:
+            title = await playback.play(args.id, target, from_start=args.from_start)
+            print(f"Playing {title} on {target}.")
+
+
+async def list_items(catalog: Catalog, folder: str, *, offset: int, limit: int) -> None:
     if offset < 0 or limit < 1:
         raise ValueError("Use a nonnegative offset and a positive limit.")
     parent = await catalog.get(folder)
@@ -131,93 +210,19 @@ async def list_items(catalog: Catalog, folder: str, offset: int, limit: int) -> 
         )
 
 
-async def run(args: argparse.Namespace, config: Config) -> None:
-    if args.command == "login":
-        config.data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with FileLock(config.data_dir / "snipd.lock", timeout=0):
-            async with session(config.data_dir, interactive=True) as client:
-                await Snipd.connect(client)
-        print("Connected to Snipd. Run 'snipcast sync' to import your library.")
-        return
-    if args.command == "speakers":
-        async with SonosController() as controller:
-            system = await controller.discover()
-            for room in system.speakers:
-                if not room.invisible:
-                    print(f"{room.room_name}\t{room.ip}")
-        return
-    catalog = await Catalog.open(config.data_dir)
-    if args.command == "sync":
-        snapshot = await refresh(catalog, config, rss_only=args.rss_only)
-        count = len(snapshot.episodes)
-        ready = sum(ep.audio is not None for ep in snapshot.episodes.values())
-        print(f"Imported {count} episodes. {ready} ready to play.")
-        missing = {
-            ep.show_id: ep.show_title
-            for ep in snapshot.episodes.values()
-            if not ep.audio
-        }
-        for show_id, name in missing.items():
-            print(
-                f"Unmatched episodes: {name} ({show_id}). Check the RSS mapping under [feeds]."
-            )
-    elif args.command == "browse":
-        await list_items(catalog, args.id, args.offset, args.limit)
-    elif args.command == "switch":
-        title = await PlaybackService(catalog).switch(args.source, args.destination)
-        print(f"Playing {title} on {args.destination}.")
-    elif args.command in {"play", "pause"}:
-        target = select_output(
-            f"sonos-ip:{args.ip}" if args.ip else args.output,
-            args.room,
-            config.default_output,
-        )
-        playback = PlaybackService(catalog)
-        if args.command == "pause":
-            title = await playback.pause(target)
-            print(f"Paused {title} on {target}.")
-        else:
-            title = await playback.play(args.id, target, from_start=args.from_start)
-            print(f"Playing {title} on {target}.")
-
-
 def _error_message(exc: Exception) -> str:
-    if isinstance(exc, Timeout):
-        if Path(exc.lock_file).name == "playback.lock":
-            return "Another playback command is still running."
-        return "Another sync or login is in progress. Try again when it finishes."
-    if isinstance(exc, ExceptionGroup):
-        return "; ".join(dict.fromkeys(_error_message(e) for e in exc.exceptions))
-    if isinstance(exc, (httpx.HTTPStatusError, httpx2.HTTPStatusError)):
-        return f"{exc.request.url.host} returned HTTP {exc.response.status_code}."
-    if isinstance(exc, KeyError):
-        return f"Unknown library ID {exc}. Use 'snipcast browse' to list collections."
-    return str(exc) or type(exc).__name__
-
-
-def main() -> None:
-    args = arguments().parse_args()
-    try:
-        config = Config.load(args.config)
-        if args.command == "serve":
-            from .server import create_app
-
-            uvicorn.run(create_app(config), host=args.host, port=args.port)
-        else:
-            asyncio.run(run(args, config))
-    except (
-        ValueError,
-        KeyError,
-        OSError,
-        sqlite3.Error,
-        ParseError,
-        httpx.HTTPError,
-        httpx2.HTTPError,
-        SonosifyError,
-        MCPError,
-        ExceptionGroup,
-    ) as exc:
-        print(f"Snipcast: {_error_message(exc)}", file=sys.stderr)
-        raise SystemExit(1) from None
-    except KeyboardInterrupt:
-        raise SystemExit(130) from None
+    match exc:
+        case Timeout():
+            if Path(exc.lock_file).name == "playback.lock":
+                return "Another playback command is still running."
+            return "Another sync or login is in progress. Try again when it finishes."
+        case ExceptionGroup():
+            return "; ".join(dict.fromkeys(_error_message(e) for e in exc.exceptions))
+        case httpx.HTTPStatusError() | httpx2.HTTPStatusError():
+            return f"{exc.request.url.host} returned HTTP {exc.response.status_code}."
+        case KeyError():
+            return (
+                f"Unknown library ID {exc}. Use 'snipcast browse' to list collections."
+            )
+        case _:
+            return str(exc) or type(exc).__name__
