@@ -13,4 +13,4 @@ ENV SNIPCAST_DATA_DIR=/data
 USER 1000:1000
 EXPOSE 8765
 ENTRYPOINT ["/app/.venv/bin/snipcast"]
-CMD ["serve", "--host", "0.0.0.0"]
+CMD ["--host", "0.0.0.0"]

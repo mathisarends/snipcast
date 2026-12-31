@@ -8,8 +8,6 @@ from sonosify import SonosController, SpeakerClient
 from sonosify.models import PositionInfo, TransportInfo
 
 from snipcast.catalog import Catalog, Snapshot
-from snipcast.cli import arguments, run
-from snipcast.config import Config
 from snipcast.local import LocalOutput
 from snipcast.models import Audio, Episode
 from snipcast.playback import PlaybackService
@@ -17,10 +15,9 @@ from snipcast.playback import PlaybackService
 URL = "https://example.org/episode.mp3"
 
 
-async def test_switch_between_cli_and_service(
+async def test_switch_confirms_the_destination_before_pausing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, local_player: AsyncMock
 ):
-    config = Config(data_dir=tmp_path, default_output="local")
     catalog = await Catalog.open(tmp_path)
     episode = Episode(
         id="pilot",
@@ -43,9 +40,9 @@ async def test_switch_between_cli_and_service(
     )
     monkeypatch.setattr(SonosController, "speaker", AsyncMock(return_value=speaker))
 
-    await run(arguments().parse_args(["play", "ep:pilot"]), config)
-    local_player.play.assert_awaited_once_with(URL, "Pilot", 42000)
     playback = PlaybackService(catalog)
+    await playback.play("ep:pilot", "local")
+    local_player.play.assert_awaited_once_with(URL, "Pilot", 42000, speed=1.0)
     with pytest.raises(ValueError, match="same output"):
         await playback.switch("local", "local")
     local_player.pause.assert_not_awaited()
@@ -54,10 +51,7 @@ async def test_switch_between_cli_and_service(
         await playback.switch("local", "sonos:Kitchen")
     local_player.pause.assert_not_awaited()
     speaker.get_transport_info.side_effect = None
-    await run(
-        arguments().parse_args(["switch", "--from", "local", "--to", "sonos:Kitchen"]),
-        config,
-    )
+    await playback.switch("local", "sonos:Kitchen")
     speaker.seek.assert_awaited_with("0:01:01")
     local_player.pause.assert_awaited_once()
     item = await catalog.get("ep:pilot")
@@ -73,7 +67,7 @@ async def test_switch_between_cli_and_service(
         track_uri=URL, relative_time="0:01:05"
     )
     await playback.switch("sonos-ip:192.0.2.1", "local")
-    local_player.play.assert_awaited_with(URL, "Pilot", 65000)
+    local_player.play.assert_awaited_with(URL, "Pilot", 65000, speed=1.0)
     speaker.pause.assert_awaited_once()
 
 

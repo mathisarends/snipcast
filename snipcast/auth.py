@@ -1,15 +1,15 @@
 import asyncio
 import os
-import sys
+import secrets
 import tempfile
 import time
-import webbrowser
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from typing import NamedTuple
 
 import httpx2
+from filelock import FileLock
 from mcp import ClientSession
 from mcp.client.auth import AuthorizationCodeResult, OAuthClientProvider
 from mcp.client.streamable_http import streamable_http_client
@@ -21,10 +21,10 @@ from mcp.shared.auth import (
 )
 from pydantic import AnyUrl, BaseModel
 
-_REQUEST_LINE_TIMEOUT_SECONDS = 5
+from .models import SignInError, SignInRequiredError
+
 _LOGIN_TIMEOUT_SECONDS = 300
 ENDPOINT = "https://mcp.snipd.com/mcp"
-CALLBACK = "http://127.0.0.1:48917/callback"
 
 
 class StoredToken(OAuthToken):
@@ -89,118 +89,177 @@ class Credentials:
         self._save("client.json", client_info)
 
 
+class _NewCredentials(Credentials):
+    def __init__(self, directory: Path, redirect_uri: str) -> None:
+        super().__init__(directory)
+        self._redirect_uri = AnyUrl(redirect_uri)
+        self._client: OAuthClientInformationFull | None = None
+
+    async def get_tokens(self) -> None:
+        return None
+
+    async def get_client_info(self) -> OAuthClientInformationFull | None:
+        client = await super().get_client_info()
+        if client and self._redirect_uri in (client.redirect_uris or []):
+            return client
+        return None
+
+    async def set_client_info(self, client_info: OAuthClientInformationFull) -> None:
+        self._client = client_info
+
+    async def set_tokens(self, tokens: OAuthToken) -> None:
+        if self._client:
+            await super().set_client_info(self._client)
+        await super().set_tokens(tokens)
+
+
 class Login:
-    def __init__(self, interactive: bool) -> None:
-        self._interactive = interactive
-        self._server: asyncio.Server | None = None
-        self._result: asyncio.Future[AuthorizationCodeResult] = (
-            asyncio.get_running_loop().create_future()
-        )
-        self._expected_state = ""
+    def __init__(self, redirect_uri: str) -> None:
+        loop = asyncio.get_running_loop()
+        self.redirect_uri = redirect_uri
+        self.url: asyncio.Future[str] = loop.create_future()
+        self._result: asyncio.Future[AuthorizationCodeResult] = loop.create_future()
+        self._state = ""
 
     async def open(self, url: str) -> None:
-        if not self._interactive:
-            raise ValueError("Sign in first with 'snipcast login'.")
         endpoint = httpx2.URL(url)
         authorize = endpoint.copy_set_param("scope", "snipd:read")
-        self._expected_state = authorize.params["state"]
-        self._server = await asyncio.start_server(
-            self._receive, "127.0.0.1", urlsplit(CALLBACK).port
-        )
-        print(
-            f"Sign in to Snipd in your browser:\n{authorize}",
-            file=sys.stderr,
-            flush=True,
-        )
-        await asyncio.to_thread(webbrowser.open, str(authorize))
-
-    async def _receive(
-        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
-    ) -> None:
-        try:
-            line = (
-                (
-                    await asyncio.wait_for(
-                        reader.readline(), _REQUEST_LINE_TIMEOUT_SECONDS
-                    )
-                )
-                .decode("ascii")
-                .split()
-            )
-            path = urlsplit(line[1]) if len(line) == 3 and line[0] == "GET" else None
-            query = parse_qs(path.query) if path else {}
-            state = query.get("state", [""])[0]
-            accepted = (
-                path is not None
-                and path.path == "/callback"
-                and self._expected_state == state
-                and not self._result.done()
-            )
-            if accepted and ("code" in query or "error" in query):
-                if "error" in query:
-                    self._result.set_exception(
-                        ValueError("Snipd sign-in was declined.")
-                    )
-                else:
-                    self._result.set_result(
-                        AuthorizationCodeResult(
-                            code=query["code"][0],
-                            state=state,
-                            iss=query.get("iss", [None])[0],
-                        )
-                    )
-                status, message = "200 OK", "Return to Snipcast to continue."
-            else:
-                status, message = "400 Bad Request", "Invalid sign-in callback."
-            writer.write(
-                f"HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{message}".encode()
-            )
-            await writer.drain()
-        except (ValueError, OSError, TimeoutError):
-            pass
-        finally:
-            writer.close()
+        self._state = authorize.params["state"]
+        self.url.set_result(str(authorize))
 
     async def callback(self) -> AuthorizationCodeResult:
         return await asyncio.wait_for(self._result, _LOGIN_TIMEOUT_SECONDS)
 
-    async def close(self) -> None:
-        if self._server:
-            self._server.close()
-            await self._server.wait_closed()
+    def expects(self, state: str) -> bool:
+        return self.url.done() and secrets.compare_digest(
+            self._state.encode(), state.encode()
+        )
+
+    def receive(self, result: AuthorizationCodeResult) -> None:
+        if not self._result.done():
+            self._result.set_result(result)
+
+
+class _SignedOut:
+    def __init__(self) -> None:
+        self.detected = False
+
+    async def open(self, _url: str) -> None:
+        self.detected = True
+        raise SignInRequiredError
+
+    async def callback(self) -> AuthorizationCodeResult:
+        raise SignInRequiredError
+
+
+class _Attempt(NamedTuple):
+    login: Login
+    task: asyncio.Task[None]
+
+
+class SignIn:
+    def __init__(self, directory: Path) -> None:
+        self._directory = directory
+        self._attempt: _Attempt | None = None
+
+    async def start(self, redirect_uri: str) -> str:
+        await self.cancel()
+        login = Login(redirect_uri)
+        task = asyncio.create_task(self._connect(login))
+        self._attempt = _Attempt(login, task)
+        await asyncio.wait({task, login.url}, return_when=asyncio.FIRST_COMPLETED)
+        if not login.url.done():
+            self._attempt = None
+            raise SignInError(
+                "Could not start the Snipd sign-in. A library sync may be running."
+            ) from task.exception()
+        return login.url.result()
+
+    async def finish(self, state: str, code: str | None, issuer: str | None) -> None:
+        attempt = self._attempt
+        if attempt is None or not attempt.login.expects(state):
+            raise SignInError("This sign-in has expired. Open /login again.")
+        if code is None:
+            await self.cancel()
+            raise SignInError("Snipd sign-in was declined. Open /login to try again.")
+        self._attempt = None
+        attempt.login.receive(
+            AuthorizationCodeResult(code=code, state=state, iss=issuer)
+        )
+        await asyncio.wait({attempt.task})
+        if error := attempt.task.exception():
+            raise SignInError(
+                "Snipd did not complete the sign-in. Open /login to try again."
+            ) from error
+
+    async def cancel(self) -> None:
+        if self._attempt:
+            task = self._attempt.task
+            self._attempt = None
+            task.cancel()
+            await asyncio.wait({task})
+
+    async def _connect(self, login: Login) -> None:
+        self._directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with FileLock(self._directory / "snipd.lock", timeout=0):
+            async with new_session(self._directory, login):
+                pass
 
 
 @asynccontextmanager
-async def session(
-    directory: Path, *, interactive: bool = False
-) -> AsyncGenerator[ClientSession]:
+async def new_session(directory: Path, login: Login) -> AsyncGenerator[ClientSession]:
+    storage = _NewCredentials(directory, login.redirect_uri)
+    auth = OAuthClientProvider(
+        ENDPOINT, _metadata(login.redirect_uri), storage, login.open, login.callback
+    )
+    async with _connect(auth, storage) as client:
+        yield client
+
+
+@asynccontextmanager
+async def session(directory: Path) -> AsyncGenerator[ClientSession]:
     storage = Credentials(directory)
     token = await storage.get_tokens()
-    if not interactive and token is None:
-        raise ValueError("Sign in first with 'snipcast login'.")
-    login = Login(interactive)
+    client_info = await storage.get_client_info()
+    if token is None or client_info is None or not client_info.redirect_uris:
+        raise SignInRequiredError
+    signed_out = _SignedOut()
+    redirect_uri = str(client_info.redirect_uris[0])
     auth = OAuthClientProvider(
         ENDPOINT,
-        OAuthClientMetadata(
-            client_name="Snipcast",
-            redirect_uris=[AnyUrl(CALLBACK)],
-            scope="snipd:read",
-            token_endpoint_auth_method="none",
-        ),
+        _metadata(redirect_uri),
         storage,
-        login.open,
-        login.callback,
+        signed_out.open,
+        signed_out.callback,
     )
-    if token:
-        storage.restore_metadata(auth, token)
+    storage.restore_metadata(auth, token)
     try:
-        async with (
-            httpx2.AsyncClient(auth=auth, timeout=30) as http,
-            streamable_http_client(ENDPOINT, http_client=http) as (read, write),
-            ClientSession(read, write) as client,
-        ):
-            await client.initialize()
-            storage.save_metadata(auth)
+        async with _connect(auth, storage) as client:
             yield client
-    finally:
-        await login.close()
+    except Exception as exc:
+        if signed_out.detected:
+            raise SignInRequiredError from exc
+        raise
+
+
+def _metadata(redirect_uri: str) -> OAuthClientMetadata:
+    return OAuthClientMetadata(
+        client_name="Snipcast",
+        redirect_uris=[AnyUrl(redirect_uri)],
+        scope="snipd:read",
+        token_endpoint_auth_method="none",
+    )
+
+
+@asynccontextmanager
+async def _connect(
+    auth: OAuthClientProvider, storage: Credentials
+) -> AsyncGenerator[ClientSession]:
+    async with (
+        httpx2.AsyncClient(auth=auth, timeout=30) as http,
+        streamable_http_client(ENDPOINT, http_client=http) as (read, write),
+        ClientSession(read, write) as client,
+    ):
+        await client.initialize()
+        storage.save_metadata(auth)
+        yield client

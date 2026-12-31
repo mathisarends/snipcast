@@ -5,10 +5,9 @@ Use Docker Compose to run the Sonos service and import feeds. First copy `snipca
 ```sh
 mkdir .snipcast
 docker compose build
-docker compose run --rm snipcast sync --rss-only
 docker compose up -d
 ```
 
-To import your personal library, sign in on the host. Set `SNIPCAST_DATA_DIR` to the absolute path of the project's `.snipcast` directory, then run `uv run snipcast login`. The container can now use those credentials when you run `docker compose run --rm snipcast sync`.
+The container imports the configured feeds when it starts. To import your personal library, open <http://127.0.0.1:8765/login> on the Docker host.
 
-To expose the port on your local network, set `SNIPCAST_BIND` to the host's LAN address. For room discovery over SSDP, the simplest option is to run the CLI on the host.
+To expose the port on your local network, set `SNIPCAST_BIND` to the host's LAN address. Sign in first, because `/login` only works through `127.0.0.1`. Room discovery over SSDP usually needs Snipcast to run directly on the host. In a container, play to `sonos-ip:ADDRESS` instead. Local playback also needs the host, because the image has no mpv.

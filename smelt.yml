@@ -11,15 +11,15 @@ project:
   test_roots: [tests]
 
 architecture:
-  composition_root: [snipcast.cli, snipcast.server]
+  composition_root: [snipcast.server]
   packages:
     snipcast:
       match: snipcast
       public_symbols:
         - names: [auth.Credentials.get_client_info, auth.Credentials.set_client_info]
           reason: The MCP OAuth provider calls these methods through its token storage protocol.
-        - names: [cli.arguments, cli.run]
-          reason: Callers can parse and run CLI commands inside an existing event loop.
+        - names: [server.create_app]
+          reason: ASGI hosts and tests build the app with their own configuration.
         - names: [feeds.parse_feed]
           reason: Callers can parse RSS bytes without fetching the feed over HTTP.
         - names: [sync.rss_snapshot, sync.snipd_snapshot]
@@ -30,11 +30,10 @@ architecture:
     services: [models, adapters]
     endpoints: [models, adapters, services]
   third_party:
-    snipcast.cli: [filelock, httpx, httpx2, mcp, rich, sonosify, uvicorn]
-    snipcast.server: [dishka, fastapi, fastapi_canon]
+    snipcast.server: [dishka, fastapi, fastapi_canon, uvicorn]
     models: [pydantic]
     adapters: [pydantic]
-    snipcast.auth: [httpx2, mcp]
+    snipcast.auth: [filelock, httpx2, mcp]
     snipcast.catalog: [aiosqlite]
     snipcast.config: [platformdirs, pydantic_settings]
     snipcast.feeds: [defusedxml, httpx]
@@ -43,8 +42,10 @@ architecture:
     snipcast.sonos: [sonosify]
     services: [filelock, pydantic]
     snipcast.smapi: [defusedxml]
-    snipcast.sync: [httpx]
+    snipcast.sync: [httpx, httpx2, mcp]
     endpoints: [fastapi_canon, pydantic]
+    snipcast.features.account.infrastructure.provider: [dishka]
+    snipcast.features.account.presentation.router: [fastapi, starlette]
     snipcast.features.library.infrastructure.provider: [dishka]
     snipcast.features.playback.infrastructure.provider: [dishka]
     snipcast.features.playback.presentation.router: [fastapi]

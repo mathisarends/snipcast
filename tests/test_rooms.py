@@ -9,7 +9,14 @@ from sonosify import NetworkError, SonosSystem, SpeakerInfo, client, controller
 
 from snipcast.catalog import Catalog, Snapshot
 from snipcast.config import Config
-from snipcast.models import Audio, Episode
+from snipcast.models import (
+    Audio,
+    Episode,
+    PlaybackError,
+    PlayerState,
+    PlayerStatus,
+    SonosUnavailableError,
+)
 from snipcast.playback import PlaybackService
 from snipcast.server import create_app
 
@@ -25,6 +32,7 @@ class Player:
         self.state = "STOPPED"
         self.uri = ""
         self.position = "0:00:00"
+        self.volume = 20
         self.fail_on = ""
         self.ignore_join = False
 
@@ -57,7 +65,13 @@ class Household:
         if player.fail_on == action:
             raise NetworkError("device unavailable")
         if action == "GetPositionInfo":
-            return {"TrackURI": player.uri, "RelTime": player.position}
+            return {
+                "TrackURI": player.uri,
+                "RelTime": player.position,
+                "TrackDuration": "1:00:00",
+            }
+        if action == "GetGroupVolume":
+            return {"CurrentVolume": str(player.volume)}
         if action == "GetTransportInfo":
             return {"CurrentTransportState": player.state}
         self.commands.append((player.name, action))
@@ -75,6 +89,8 @@ class Household:
                 player.state = "PAUSED_PLAYBACK"
             case "Seek":
                 player.position = str(args["Target"])
+            case "SetGroupVolume":
+                player.volume = int(str(args["DesiredVolume"]))
             case _:
                 raise AssertionError(action)
         return {}
@@ -202,7 +218,7 @@ async def test_switch_keeps_both_outputs_controllable_if_pause_fails(
     catalog = await Catalog.open(tmp_path)
     playback = PlaybackService(catalog)
     home.hall.fail_on = "Pause"
-    with pytest.raises(NetworkError, match="device unavailable"):
+    with pytest.raises(SonosUnavailableError, match="Could not reach"):
         await playback.switch("sonos:Hall", "sonos:Kitchen")
     sessions = (await remote.get("/playback")).json()
     assert [s["outputs"] for s in sessions] == [["Hall"], ["Kitchen"]]
@@ -316,3 +332,76 @@ async def test_sessions_are_independent_and_expire_on_replay(
     await playback.play("ep:pilot", "sonos:Hall")
     assert (await remote.patch(path, json={"state": "paused"})).status_code == 404
     assert home.hall.state == "PLAYING"
+
+
+async def test_direct_controls_reach_the_group_coordinator(
+    remote: httpx.AsyncClient, home: Household, tmp_path: Path
+):
+    home.kitchen.leader = home.hall.uid
+    catalog = await Catalog.open(tmp_path)
+    playback = PlaybackService(catalog)
+    assert await playback.seek("sonos:Kitchen", by_ms=-17000) == PlayerStatus(
+        output="sonos:Kitchen",
+        state=PlayerState.PLAYING,
+        episode_id="ep:pilot",
+        episode="Pilot",
+        show="Lab",
+        position_ms=1380000,
+        duration_ms=3600000,
+        speed=1.0,
+        volume=20,
+    )
+    assert await playback.set_volume("sonos:Kitchen", delta=5) == 25
+    await playback.pause("sonos:Kitchen")
+    assert await playback.resume("sonos:Kitchen") == "Pilot"
+    assert home.commands == [
+        ("Hall", "Seek"),
+        ("Hall", "SetGroupVolume"),
+        ("Hall", "Pause"),
+        ("Hall", "Play"),
+    ]
+
+
+async def test_resume_restarts_a_stopped_room_at_the_saved_position(
+    remote: httpx.AsyncClient, home: Household, tmp_path: Path
+):
+    catalog = await Catalog.open(tmp_path)
+    playback = PlaybackService(catalog)
+    await playback.pause("sonos:Hall")
+    home.hall.state = "STOPPED"
+    home.hall.position = "0:00:00"
+    stopped = await playback.status("sonos:Hall")
+    assert stopped.state == PlayerState.STOPPED
+    assert stopped.episode is None
+    await playback.resume("sonos:Hall")
+    assert home.hall.state == "PLAYING"
+    assert home.hall.position == "0:23:17"
+
+
+async def test_sonos_rejects_other_speeds_before_changing_playback(
+    remote: httpx.AsyncClient, home: Household, tmp_path: Path
+):
+    catalog = await Catalog.open(tmp_path)
+    playback = PlaybackService(catalog)
+    with pytest.raises(PlaybackError, match="normal speed"):
+        await playback.play("ep:pilot", "sonos:Hall", speed=1.5)
+    with pytest.raises(PlaybackError, match="normal speed"):
+        await playback.set_speed("sonos:Hall", 1.5)
+    assert home.commands == []
+
+
+async def test_default_speed_does_not_affect_sonos(
+    remote: httpx.AsyncClient, home: Household, tmp_path: Path
+):
+    catalog = await Catalog.open(tmp_path)
+    playback = PlaybackService(catalog, default_speed=1.5)
+    await playback.play("ep:pilot", "sonos:Den")
+    assert home.den.state == "PLAYING"
+
+
+async def test_unknown_room_points_to_the_room_list(
+    remote: httpx.AsyncClient, home: Household, tmp_path: Path
+):
+    catalog = await Catalog.open(tmp_path)
+    with pytest.raises(PlaybackError, match="list_rooms"):
+        await PlaybackService(catalog).play("ep:pilot", "sonos:Garage")

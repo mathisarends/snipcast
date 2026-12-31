@@ -8,6 +8,7 @@ from mcp.shared.auth import OAuthToken
 from mcp.types import CallToolResult, TextContent
 
 from snipcast.auth import Credentials, session
+from snipcast.models import SignInRequiredError
 from snipcast.snipd import Page, Snipd
 
 
@@ -59,7 +60,7 @@ def test_text_result_and_unknown_data_shape():
 
 
 async def test_token_storage_and_unattended_sync(tmp_path: Path):
-    with pytest.raises(ValueError, match="snipcast login"):
+    with pytest.raises(SignInRequiredError):
         async with session(tmp_path):
             pytest.fail("Unauthenticated sync should fail before connecting")
     credentials = Credentials(tmp_path)

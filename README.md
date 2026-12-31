@@ -1,10 +1,8 @@
 # Snipcast
 
-Play your Snipd queue and favorites on Sonos or on your computer. Browse the podcasts you follow in the Sonos app and pick up an episode where you left off. From the terminal, you can send an episode straight to a room.
+Play your Snipd queue and favorites on Sonos or on your computer. Ask your AI agent for an episode, skip ahead or move it to another room. You can also browse your podcasts in the Sonos app and pick up where you left off.
 
-<p align="center">
-  <img src="docs/snipcast-browse.png" width="590" alt="The snipcast browse feeds command lists Security Now (Audio) with the ID feed:security-now.">
-</p>
+Snipcast is a small server on your home network. Agents control it over MCP, and the Sonos app uses it as a music service.
 
 ## Play your first episode
 
@@ -12,44 +10,39 @@ Open the project directory on a computer on the same network as your speaker. Yo
 
 ```sh
 uv sync --locked
-uv run snipcast --config snipcast.example.toml sync --rss-only
-uv run snipcast browse feed:security-now
-uv run snipcast speakers
+uv run snipcast --config snipcast.example.toml
 ```
 
-Copy a full `ep:…` ID from the episode list and a room name from the speaker list. Use both in the playback command.
+The server imports the feed when it starts. Connect your agent to `http://127.0.0.1:8765/mcp`. In Claude Code, run this in a second terminal:
 
 ```sh
-uv run snipcast play "ep:YOUR-ID" --room "Living Room"
+claude mcp add --transport http snipcast http://127.0.0.1:8765/mcp
 ```
 
-## Play locally and switch outputs
+Then ask for what you want to hear:
 
-For local audio, install mpv 0.38 or newer on the computer running Snipcast and put `mpv` on its PATH. Snipcast starts a background player on that computer's default audio device. CLI commands and the MCP server share the player when they use the same data directory. [mpv installation](https://mpv.io/installation/)
+- “Which Sonos rooms do I have?”
+- “Play the latest Security Now episode in the living room.”
+- “Go back 30 seconds and turn it down a little.”
+- “Move it to the kitchen.”
 
-```sh
-uv run snipcast play "ep:YOUR-ID" --output local
-uv run snipcast switch --from local --to "sonos:Living Room"
-uv run snipcast switch --from "sonos:Living Room" --to "sonos:Kitchen"
-uv run snipcast switch --from "sonos:Kitchen" --to local
-uv run snipcast pause --output local
-```
-
-Use `switch` for an episode started with Snipcast's direct playback commands. It reads the live position, starts the destination there, then pauses the source once playback is confirmed. Both outputs need access to the episode's audio URL. Switching and pausing save the position for the next `play`.
-
-With `snipcast serve` running, you can also [control playback over HTTP](docs/playback.md). Add rooms to a synchronized Sonos group, move the episode, or pause and resume it.
-
-Set `default_output = "local"` or `default_output = "sonos:Living Room"` at the top of `snipcast.toml` to omit the target on `play` and `pause`. An explicit target overrides this setting. Room names come from `snipcast speakers`. The CLI also accepts `sonos-ip:ADDRESS` for a standalone speaker or group coordinator.
+[See all tools](docs/controls.md)
 
 ## Use your Snipd library
 
-Copy `snipcast.example.toml` to `snipcast.toml`. Run `uv run snipcast login` to sign in through your browser, then `uv run snipcast sync` to import your library.
+Copy `snipcast.example.toml` to `snipcast.toml` and start the server with `uv run snipcast`. Open <http://127.0.0.1:8765/login> in a browser on the same computer and grant read access. Snipcast then imports your queue, favorites and followed podcasts, and refreshes them every 30 minutes. [Snipd setup](docs/snipd.md)
 
-| Action | Command |
-| --- | --- |
-| Open your queue | `uv run snipcast browse queue` |
-| List your favorites | `uv run snipcast browse favorites` |
-| List the podcasts you follow | `uv run snipcast browse shows` |
-| Play an episode from the beginning | `uv run snipcast play "ep:YOUR-ID" --room "Living Room" --from-start` |
+## Play on your computer
 
-To browse and play episodes directly in the Sonos app, register Snipcast once as a private content service. [Set up the Sonos app](docs/sonos.md)
+Install mpv 0.38 or newer on the computer running Snipcast and put `mpv` on its PATH. Then ask your agent to play an episode locally, at 1.5x speed if you like. Local audio uses that computer's default audio device. [Install mpv](https://mpv.io/installation/)
+
+Set `default_output = "local"` or `default_output = "sonos:Living Room"` at the top of `snipcast.toml` to skip naming the output each time.
+
+## Browse in the Sonos app
+
+Register Snipcast once as a private content service. Your queue, favorites and podcasts then appear in the Sonos app. [Set up the Sonos app](docs/sonos.md)
+
+> [!NOTE]
+> The server has no password. Keep it on your home network.
+
+[Tools](docs/controls.md) · [HTTP API](docs/playback.md) · [Docker](docs/docker.md) · [Development](docs/development.md)
