@@ -78,7 +78,7 @@ async def snipd_snapshot(
     for show in shows.values():
         episodes = (
             await api.episodes(
-                "shows_episodes", show_id=show.id, maximum=config.episodes_per_show
+                "shows_episodes", show=show, maximum=config.episodes_per_show
             )
             if show.id in followed
             else by_show[show.id]
