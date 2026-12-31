@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS playbacks (
 
 CREATE TABLE IF NOT EXISTS output_episodes (
     output TEXT PRIMARY KEY,
-    episode TEXT NOT NULL REFERENCES items(id)
+    episode TEXT NOT NULL REFERENCES items(id),
+    session_id TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS revisions (
@@ -37,5 +38,3 @@ CREATE TABLE IF NOT EXISTS revisions (
 );
 
 INSERT INTO revisions (id, value) VALUES (1, 0) ON CONFLICT (id) DO NOTHING;
-
-COMMIT;

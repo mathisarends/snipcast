@@ -30,11 +30,14 @@ For local audio, install mpv 0.38 or newer on the computer running Snipcast and 
 ```sh
 uv run snipcast play "ep:YOUR-ID" --output local
 uv run snipcast switch --from local --to "sonos:Living Room"
-uv run snipcast switch --from "sonos:Living Room" --to local
+uv run snipcast switch --from "sonos:Living Room" --to "sonos:Kitchen"
+uv run snipcast switch --from "sonos:Kitchen" --to local
 uv run snipcast pause --output local
 ```
 
 Use `switch` for an episode started with Snipcast's direct playback commands. It reads the live position, starts the destination there, then pauses the source once playback is confirmed. Both outputs need access to the episode's audio URL. Switching and pausing save the position for the next `play`.
+
+With `snipcast serve` running, you can also [control playback over HTTP](docs/playback.md). Add rooms to a synchronized Sonos group, move the episode, or pause and resume it.
 
 Set `default_output = "local"` or `default_output = "sonos:Living Room"` at the top of `snipcast.toml` to omit the target on `play` and `pause`. An explicit target overrides this setting. Room names come from `snipcast speakers`. The CLI also accepts `sonos-ip:ADDRESS` for a standalone speaker or group coordinator.
 

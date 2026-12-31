@@ -3,25 +3,61 @@ from typing import Annotated
 from fastapi import Request
 from fastapi_canon import Inject, Router
 from pydantic import Field
-from sonosify import SonosController
 
 from snipcast.catalog import Catalog
 from snipcast.config import Config
+from snipcast.groups import open_groups
+from snipcast.models import PlaybackStatus, Room
 from snipcast.playback import PlaybackService, select_output
 
-from .errors import playback_failed, unknown_episode
+from .errors import playback_failed, sonos_unavailable, unknown_episode, unknown_session
 from .schemas import (
     Manifest,
+    OutputSelection,
     PlaybackReport,
     PlaybackReportResponse,
     ReportingEndpoint,
     ReportingPreferences,
+    StateChange,
 )
 
 router = Router(namespace="snipcast")
 
 
 type OutputName = Annotated[str, Field(pattern=r"^(local|sonos:.+)$")]
+
+
+@router.get("/speakers", operation_id="speakers", raises=[sonos_unavailable])
+async def speakers() -> list[Room]:
+    async with open_groups() as groups:
+        return groups.rooms()
+
+
+@router.get("/playback", operation_id="list_playback", raises=[sonos_unavailable])
+async def list_playback(playback: Inject[PlaybackService]) -> list[PlaybackStatus]:
+    return await playback.sessions()
+
+
+@router.put(
+    "/playback/{session_id}/outputs",
+    operation_id="set_outputs",
+    raises=[unknown_session, playback_failed, sonos_unavailable],
+)
+async def set_outputs(
+    session_id: str, selection: OutputSelection, playback: Inject[PlaybackService]
+) -> PlaybackStatus:
+    return await playback.set_outputs(session_id, selection.outputs)
+
+
+@router.patch(
+    "/playback/{session_id}",
+    operation_id="set_playback_state",
+    raises=[unknown_session, playback_failed, sonos_unavailable],
+)
+async def set_playback_state(
+    session_id: str, change: StateChange, playback: Inject[PlaybackService]
+) -> PlaybackStatus:
+    return await playback.set_state(session_id, change.state)
 
 
 @router.get("/manifest", operation_id="manifest")
@@ -39,12 +75,12 @@ async def time_played(
 
 
 @router.mcp.tool(
-    description="Discover the names of visible Sonos rooms on the local network."
+    raises=[sonos_unavailable],
+    description="Discover the names of visible Sonos rooms on the local network.",
 )
 async def list_rooms() -> list[str]:
-    async with SonosController() as controller:
-        system = await controller.discover()
-        return [room.room_name for room in system.speakers if not room.invisible]
+    async with open_groups() as groups:
+        return [room.name for room in groups.rooms()]
 
 
 @router.mcp.tool(
