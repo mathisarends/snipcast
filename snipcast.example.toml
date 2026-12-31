@@ -4,6 +4,9 @@
 # Default for direct playback. Use "local" or "sonos:NAME".
 # default_output = "local"
 
+# Speed for local playback, from 0.5 to 3. Sonos plays at normal speed.
+# default_speed = 1.25
+
 # Include the latest 30 episodes of each followed podcast.
 # The queue and favorites always include every page.
 episodes_per_show = 30

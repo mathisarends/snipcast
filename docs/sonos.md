@@ -1,8 +1,8 @@
 # Set up Snipcast in the Sonos app
 
-Run Snipcast on a computer that both the Sonos app and your speaker can reach. If your HTTPS reverse proxy runs on the same computer, start the service with `uv run snipcast serve`. It listens on `127.0.0.1:8765`. For a direct LAN test, use `--host` to bind it to the computer's LAN address.
+Run Snipcast on a computer that both the Sonos app and your speaker can reach. If your HTTPS reverse proxy runs on the same computer, start the service with `uv run snipcast`. It listens on `127.0.0.1:8765`. For a direct LAN test, use `--host` to bind it to the computer's LAN address.
 
-Set `public_url` to the base URL the app and speaker can reach. Keep the service on your home network. Anyone who can reach its anonymous endpoint can access your library.
+Set `public_url` to the base URL the app and speaker can reach. Keep the service on your home network. Anyone who can reach its anonymous endpoints can access your library and control playback. If you can, forward only the three paths in the table.
 
 In the Sonos Developer Portal, create a **Content Integration (Sandbox)**. Replace `BASE` below with the HTTPS base URL reachable from your devices. It needs a valid certificate.
 
@@ -23,4 +23,4 @@ Enable playback reporting for updates during playback and at the end of each tra
 
 Some older systems offer `http://SPEAKER-IP:1400/customsd.htm` for registering a local development service. If the speaker returns HTTP 403, use the sandbox.
 
-You can play an episode from the CLI before you register the service. Run `uv run snipcast play "ep:YOUR-ID" --ip SPEAKER-IP` with the IP address of a standalone speaker or a group coordinator. [sonosify](https://github.com/mathisarends/sonosify)
+You can play episodes on Sonos [from an agent](controls.md) before you register the service. [sonosify](https://github.com/mathisarends/sonosify)

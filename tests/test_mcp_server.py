@@ -1,21 +1,145 @@
+import copy
 import json
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock
 
 import httpx2
 import pytest
+from conftest import Mpv
+from fastapi import FastAPI
 from fastapi_canon.testing import running
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
-from mcp.types import TextContent
+from mcp.types import CallToolResult, TextContent
 from sonosify import SonosController, SpeakerClient
 from sonosify.models import PositionInfo, SpeakerInfo, TransportInfo
 from sonosify.topology import SonosSystem
 
-from snipcast.catalog import Catalog, Snapshot
+from snipcast.catalog import Catalog, Folder, Snapshot
 from snipcast.config import Config
+from snipcast.features.library.presentation import router
 from snipcast.models import Audio, Episode
 from snipcast.server import create_app
+from snipcast.sync import sync_library
+
+
+@asynccontextmanager
+async def connect(app: FastAPI, snapshot: Snapshot) -> AsyncGenerator[ClientSession]:
+    async with (
+        running(app) as services,
+        httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http,
+        streamable_http_client("http://localhost/mcp", http_client=http) as streams,
+        ClientSession(*streams) as client,
+    ):
+        catalog = await services.get(Catalog)
+        await catalog.replace("snipd", snapshot)
+        await client.initialize()
+        yield client
+
+
+def problem(result: CallToolResult) -> dict[str, str]:
+    assert result.is_error
+    (content,) = result.content
+    assert isinstance(content, TextContent)
+    return json.loads(content.text)
+
+
+async def test_browse_search_and_control_an_episode(tmp_path: Path, mpv: Mpv):
+    episode = Episode(
+        id="pilot",
+        title="Pilot",
+        show_id="lab",
+        show_title="The Lab",
+        audio=Audio(url="https://lab.example/pilot.mp3", mime_type="audio/mpeg"),
+    )
+    snapshot = Snapshot()
+    snapshot.folder(Folder(id="shows", title="Followed podcasts"), "root")
+    snapshot.folder(Folder(id="show:lab", title="The Lab"), "shows")
+    snapshot.tracks("show:lab", [episode])
+    config = Config(data_dir=tmp_path, refresh_minutes=0, default_output="local")
+    async with connect(create_app(config), snapshot) as client:
+        shows = await client.call_tool("snipcast_list_shows", {})
+        assert shows.structured_content == {
+            "total": 1,
+            "shows": [{"collection": "show:lab", "title": "The Lab"}],
+        }
+        page = await client.call_tool(
+            "snipcast_browse_episodes", {"collection": "show:lab"}
+        )
+        assert page.structured_content == {
+            "total": 1,
+            "episodes": [
+                {
+                    "episode_id": "ep:pilot",
+                    "title": "Pilot",
+                    "show_title": "The Lab",
+                    "playable": True,
+                    "resume_ms": 0,
+                }
+            ],
+        }
+        found = await client.call_tool("snipcast_search_episodes", {"query": "lab"})
+        assert found.structured_content == page.structured_content
+        unknown = await client.call_tool(
+            "snipcast_browse_episodes", {"collection": "show:gone"}
+        )
+        assert problem(unknown)["code"] == "unknown_collection"
+
+        await client.call_tool(
+            "snipcast_play_episode", {"episode_id": "ep:pilot", "speed": 1.5}
+        )
+        await client.call_tool("snipcast_seek", {"position_seconds": 90})
+        volume = await client.call_tool("snipcast_set_volume", {"delta": -40})
+        assert volume.structured_content == {"result": 60}
+        await client.call_tool("snipcast_pause_output", {})
+        await client.call_tool("snipcast_set_speed", {"speed": 2})
+        status = await client.call_tool("snipcast_get_playback", {})
+        assert status.structured_content == {
+            "output": "local",
+            "state": "paused",
+            "episode_id": "ep:pilot",
+            "episode": "Pilot",
+            "show": "The Lab",
+            "position_ms": 90000,
+            "duration_ms": 600000,
+            "speed": 2.0,
+            "volume": 60,
+        }
+        await client.call_tool("snipcast_resume_output", {})
+        assert mpv.properties["pause"] is False
+        ambiguous = await client.call_tool(
+            "snipcast_seek", {"position_seconds": 1, "delta_seconds": 1}
+        )
+        assert problem(ambiguous)["code"] == "playback_failed"
+
+
+async def test_sync_tool_explains_how_to_sign_in(tmp_path: Path):
+    app = create_app(Config(data_dir=tmp_path, refresh_minutes=0))
+    async with connect(app, Snapshot()) as client:
+        result = await client.call_tool("snipcast_sync_library", {})
+    error = problem(result)
+    assert error["code"] == "sign_in_required"
+    assert "/login" in error["detail"]
+
+
+async def test_sync_tool_reports_missing_audio(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    silent = Episode(id="silent", title="Silent", show_id="lab", show_title="The Lab")
+    audio = Audio(url="https://lab.example/pilot.mp3", mime_type="audio/mpeg")
+    ready = copy.replace(silent, id="ready", audio=audio)
+    imported = AsyncMock(spec=sync_library, return_value=[silent, ready])
+    monkeypatch.setattr(router, "sync_library", imported)
+    app = create_app(Config(data_dir=tmp_path, refresh_minutes=0))
+    async with connect(app, Snapshot()) as client:
+        result = await client.call_tool("snipcast_sync_library", {})
+    assert result.structured_content == {
+        "episodes": 2,
+        "playable": 1,
+        "missing_audio": [{"show_id": "lab", "show_title": "The Lab"}],
+    }
 
 
 async def test_voice_tools_over_http(
@@ -54,18 +178,18 @@ async def test_voice_tools_over_http(
     app = create_app(
         Config(data_dir=tmp_path, refresh_minutes=0, default_output="local")
     )
-    async with (
-        running(app) as services,
-        httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http,
-        streamable_http_client("http://localhost/mcp", http_client=http) as streams,
-        ClientSession(*streams) as client,
-    ):
-        catalog = await services.get(Catalog)
-        await catalog.replace("snipd", snapshot)
-        await client.initialize()
+    async with connect(app, snapshot) as client:
         assert {tool.name for tool in (await client.list_tools()).tools} == {
             "snipcast_browse_episodes",
+            "snipcast_get_playback",
             "snipcast_list_rooms",
+            "snipcast_list_shows",
+            "snipcast_resume_output",
+            "snipcast_search_episodes",
+            "snipcast_seek",
+            "snipcast_sync_library",
+            "snipcast_set_speed",
+            "snipcast_set_volume",
             "snipcast_switch_output",
             "snipcast_pause_output",
             "snipcast_play_episode",
@@ -92,12 +216,9 @@ async def test_voice_tools_over_http(
             result = await client.call_tool(
                 "snipcast_play_episode", {"episode_id": episode_id, "room": "Kitchen"}
             )
-            assert result.is_error
-            (content,) = result.content
-            assert isinstance(content, TextContent)
-            problem = json.loads(content.text)
-            assert problem["code"] == code
-            assert problem["detail"].startswith(detail)
+            error = problem(result)
+            assert error["code"] == code
+            assert error["detail"].startswith(detail)
         resolve_room.assert_not_awaited()
 
         args = {"episode_id": "ep:pilot", "room": "Kitchen"}
@@ -121,7 +242,7 @@ async def test_voice_tools_over_http(
         )
         assert not switched.is_error
         local_player.play.assert_awaited_once_with(
-            "https://lab.example/pilot.mp3", "Pilot", 42000
+            "https://lab.example/pilot.mp3", "Pilot", 42000, speed=1.0
         )
         speaker.pause.assert_awaited_once()
         paused = await client.call_tool("snipcast_pause_output", {"output": "local"})
@@ -132,5 +253,5 @@ async def test_voice_tools_over_http(
         )
         assert not resumed.is_error
         local_player.play.assert_awaited_with(
-            "https://lab.example/pilot.mp3", "Pilot", 52000
+            "https://lab.example/pilot.mp3", "Pilot", 52000, speed=1.0
         )

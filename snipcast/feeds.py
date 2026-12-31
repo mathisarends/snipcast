@@ -3,6 +3,7 @@ import hashlib
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin
+from xml.etree.ElementTree import Element
 
 import httpx
 from defusedxml.ElementTree import fromstring
@@ -56,10 +57,11 @@ async def fetch_feed(
 
 
 def parse_feed(content: bytes, show_id: str, url: str) -> tuple[Show, list[Episode]]:
-    channel = fromstring(content).find("channel")
+    root: Element = fromstring(content)
+    channel: Element | None = root.find("channel")
     if channel is None:
         raise ValueError(f"No RSS channel for show {show_id}")
-    channel_cover = channel.find(f"{_ITUNES}image")
+    channel_cover: Element | None = channel.find(f"{_ITUNES}image")
     cover_url = (
         channel_cover.get("href")
         if channel_cover is not None
@@ -75,15 +77,16 @@ def parse_feed(content: bytes, show_id: str, url: str) -> tuple[Show, list[Episo
     episodes: dict[str, Episode] = {}
     for item in channel.findall("item"):
         for enclosure in item.findall("enclosure"):
-            mime = enclosure.get("type", "").lower().split(";")[0].strip()
-            media_url = _http_url(url, enclosure.get("url"))
+            media: dict[str, str] = enclosure.attrib
+            mime = media.get("type", "").lower().split(";")[0].strip()
+            media_url = _http_url(url, media.get("url"))
             if mime.startswith("audio/") and media_url is not None:
                 break
         else:
             continue
         guid = item.findtext("guid") or str(media_url)
         key = hashlib.sha256(f"{show.id}\0{guid}".encode()).hexdigest()
-        cover = item.find(f"{_ITUNES}image")
+        cover: Element | None = item.find(f"{_ITUNES}image")
         episodes.setdefault(
             key,
             Episode(

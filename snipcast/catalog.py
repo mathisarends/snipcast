@@ -1,4 +1,5 @@
 import copy
+import json
 from collections.abc import AsyncGenerator, Iterable, Iterator
 from contextlib import asynccontextmanager
 from importlib.resources import files
@@ -119,6 +120,28 @@ class Catalog:
                 (parent, count, index),
             )
         return count_row[0], [_item(row) for row in rows]
+
+    async def search(self, query: str, count: int) -> tuple[int, list[Item]]:
+        words = json.dumps(query.casefold().split())
+        async with self.connect() as db:
+            await db.create_function("casefold", 1, str.casefold, deterministic=True)
+            rows = await db.execute_fetchall(
+                """
+                WITH episodes AS (
+                    SELECT i.id, i.payload, p.offset_ms, casefold(
+                        json_extract(payload, '$.title') || ' ' ||
+                        json_extract(payload, '$.show_title')) AS text
+                    FROM items i LEFT JOIN progress p USING(id)
+                    WHERE i.id LIKE 'ep:%' AND i.id IN (SELECT child FROM members))
+                SELECT id, payload, offset_ms FROM episodes
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM json_each(?) word WHERE instr(text, word.value) = 0)
+                ORDER BY datetime(json_extract(payload, '$.released')) DESC, id
+            """,
+                (words,),
+            )
+        matches = [_item(row) for row in rows]
+        return len(matches), matches[:count]
 
     async def save_positions(self, updates: Iterable[PlayedItem]) -> None:
         async with self.connect() as db:

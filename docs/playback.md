@@ -1,8 +1,8 @@
 # Control Sonos playback over HTTP
 
-Run `uv run snipcast serve` on the speaker network. The server listens on `127.0.0.1:8765` by default. Keep these unauthenticated routes private. Anyone who can reach them can see episode titles and control the speakers.
+Run `uv run snipcast` on the speaker network. The server listens on `127.0.0.1:8765` by default. Keep these unauthenticated routes private. Anyone who can reach them can see episode titles and control the speakers.
 
-Start an episode with `snipcast play` or the `snipcast_play_episode` MCP tool. Use the same data directory as the server. These routes manage direct Sonos playback. They exclude local mpv and streams started independently in the Sonos app.
+Start an episode with the `snipcast_play_episode` [MCP tool](controls.md). These routes manage direct Sonos playback. They exclude local mpv and streams started independently in the Sonos app.
 
 ## Find the session
 

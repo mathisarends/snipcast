@@ -24,6 +24,7 @@ class Config(BaseSettings):
     feeds: dict[Identifier, AnyHttpUrl] = Field(default_factory=dict)
     episodes_per_show: int = Field(default=30, ge=1)
     default_output: str | None = None
+    default_speed: float = Field(default=1.0, ge=0.5, le=3)
     discover_feeds: bool = False
     refresh_minutes: int = Field(default=30, ge=0)
     public_url: AnyHttpUrl | None = None

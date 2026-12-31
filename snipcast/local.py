@@ -11,10 +11,11 @@ from pathlib import Path
 
 from pydantic import JsonValue
 
-from .models import PlaybackError
+from .models import PlaybackError, PlayerNotRunningError, PlayerState
 
 _START_TIMEOUT_SECONDS = 8
 _CONNECT_RETRY_SECONDS = 0.05
+_MS_PER_SECOND = 1000
 
 
 class LocalOutput:
@@ -34,6 +35,12 @@ class LocalOutput:
             raise PlaybackError(
                 "mpv could not start the requested episode at its playback position."
             )
+
+    async def _number(self, name: str) -> float:
+        value = await self._command("get_property", name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise PlaybackError(f"Invalid {name} from the local mpv player.")
+        return value
 
     async def _command(
         self, *args: object, wait_for_playback: bool = False
@@ -69,9 +76,12 @@ class LocalOutput:
             raise PlaybackError("Expected a JSON object from the local mpv player.")
         return message
 
-    async def play(self, url: str, title: str, offset_ms: int) -> None:
+    async def play(
+        self, url: str, title: str, offset_ms: int, *, speed: float = 1.0
+    ) -> None:
         options = {
-            "start": str(offset_ms / 1000),
+            "start": str(offset_ms / _MS_PER_SECOND),
+            "speed": str(speed),
             "force-media-title": title,
             "pause": "no",
         }
@@ -94,13 +104,46 @@ class LocalOutput:
             or not isinstance(seconds, (int, float))
         ):
             raise PlaybackError("Invalid playback position from the local mpv player.")
-        milliseconds = seconds * 1000
+        milliseconds = seconds * _MS_PER_SECOND
         if isinstance(milliseconds, float) and not math.isfinite(milliseconds):
             raise PlaybackError("Invalid playback position from the local mpv player.")
         return url, int(milliseconds)
 
+    async def state(self) -> PlayerState:
+        if await self._command("get_property", "idle-active"):
+            return PlayerState.STOPPED
+        if await self._command("get_property", "pause"):
+            return PlayerState.PAUSED
+        return PlayerState.PLAYING
+
+    async def duration(self) -> int | None:
+        try:
+            seconds = await self._number("duration")
+        except PlaybackError:
+            return None
+        return int(seconds * _MS_PER_SECOND)
+
     async def pause(self) -> None:
         await self._command("set_property", "pause", True)
+
+    async def resume(self) -> None:
+        await self._command("set_property", "pause", False)
+
+    async def seek(self, offset_ms: int) -> None:
+        await self._command("seek", offset_ms / _MS_PER_SECOND, "absolute+exact")
+
+    async def speed(self) -> float:
+        return await self._number("speed")
+
+    async def set_speed(self, speed: float) -> None:
+        await self._command("set_property", "speed", speed)
+
+    async def volume(self) -> int:
+        volume = await self._number("volume")
+        return round(volume)
+
+    async def set_volume(self, level: int) -> None:
+        await self._command("set_property", "volume", level)
 
 
 async def _connect_or_launch(
@@ -110,7 +153,9 @@ async def _connect_or_launch(
         return await _connect(endpoint)
     except (FileNotFoundError, ConnectionRefusedError):
         if not launch:
-            raise PlaybackError("No local Snipcast player is running.") from None
+            raise PlayerNotRunningError(
+                "No local Snipcast player is running."
+            ) from None
     try:
         player = subprocess.Popen(
             [

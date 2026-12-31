@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -27,6 +28,59 @@ async def test_existing_outputs_keep_their_session_after_upgrade(tmp_path: Path)
     assert session.id and session.episode.id == "pilot"
     reopened = await Catalog.open(tmp_path)
     assert await reopened.sessions() == [session]
+
+
+@pytest.fixture
+async def library(tmp_path: Path) -> Catalog:
+    rows = [
+        ("old", "Über Schlaf", "Gesund", 2024),
+        ("new", "Schlaf und Sport", "Gesund", 2026),
+        ("percent", "100% Fokus", "Arbeit", 2025),
+    ]
+    episodes = [
+        Episode(
+            id=key,
+            title=title,
+            show_id=show,
+            show_title=show,
+            released=datetime(year, 1, 1, tzinfo=UTC),
+        )
+        for key, title, show, year in rows
+    ]
+    snapshot = Snapshot()
+    snapshot.tracks("queue", episodes)
+    catalog = await Catalog.open(tmp_path)
+    await catalog.replace("snipd", snapshot)
+    return catalog
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        pytest.param("schlaf", ["new", "old"], id="newest-first"),
+        pytest.param("SCHLAF gesund ÜBER", ["old"], id="every-word-in-title-or-show"),
+        pytest.param("%", ["percent"], id="wildcard-is-literal"),
+        pytest.param("schlaf arbeit", [], id="no-match"),
+    ],
+)
+async def test_search(library: Catalog, query: str, expected: list[str]):
+    total, items = await library.search(query, 10)
+    assert total == len(expected)
+    assert [item.id for item in items] == expected
+
+
+async def test_search_limits_items_but_counts_every_match(library: Catalog):
+    total, items = await library.search("schlaf", 1)
+    assert total == 2
+    assert [item.id for item in items] == ["new"]
+
+
+async def test_search_reports_progress_and_skips_removed_episodes(library: Catalog):
+    await library.save_positions([PlayedItem(objectId="ep:old", positionMillis=9000)])
+    _, (episode,) = await library.search("über", 10)
+    assert isinstance(episode, Episode) and episode.resume_ms == 9000
+    await library.replace("snipd", Snapshot())
+    assert await library.search("schlaf", 10) == (0, [])
 
 
 async def test_catalog_snapshots_positions_and_failed_refresh(tmp_path: Path):

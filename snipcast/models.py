@@ -11,11 +11,27 @@ class PlaybackError(ValueError):
     pass
 
 
+class PlayerNotRunningError(PlaybackError):
+    pass
+
+
 class UnknownSessionError(KeyError):
     pass
 
 
 class SonosUnavailableError(Exception):
+    pass
+
+
+class SignInRequiredError(Exception):
+    pass
+
+
+class SignInError(Exception):
+    pass
+
+
+class SyncError(Exception):
     pass
 
 
@@ -31,6 +47,24 @@ class PlaybackStatus(BaseModel):
     position_ms: int
     state: PlaybackState
     outputs: list[str]
+
+
+class PlayerState(StrEnum):
+    PLAYING = "playing"
+    PAUSED = "paused"
+    STOPPED = "stopped"
+
+
+class PlayerStatus(BaseModel):
+    output: str
+    state: PlayerState
+    episode_id: str | None = None
+    episode: str | None = None
+    show: str | None = None
+    position_ms: int | None = None
+    duration_ms: int | None = None
+    speed: float | None = None
+    volume: int | None = None
 
 
 class Room(BaseModel):

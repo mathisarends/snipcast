@@ -98,7 +98,7 @@ class Page(BaseModel):
     def from_result(cls, tool: str, result: CallToolResult) -> Self:
         if result.is_error:
             raise ValueError(
-                f"Snipd rejected {tool}. Run 'snipcast login' to check account access."
+                f"Snipd rejected {tool}. Open /login to check account access."
             )
         raw = result.structured_content
         if raw is None:
@@ -149,7 +149,8 @@ class Snipd:
         while True:
             size = min(50, maximum - returned) if maximum is not None else 50
             if "limit" in fields:
-                size = min(size, fields["limit"].get("maximum") or size)
+                limit: dict[str, int] = fields["limit"]
+                size = min(size, limit.get("maximum") or size)
                 args["limit"] = size
             if "offset" in fields:
                 args["offset"] = offset
@@ -180,16 +181,21 @@ class Snipd:
         show_id = show.id if show else None
         episodes = []
         async for row in self._rows(name, maximum=maximum, show_id=show_id):
-            nested = row.get("episode")
-            fields = {**nested, **row} if isinstance(nested, dict) else {**row}
+            match row:
+                case {"episode": dict(nested)}:
+                    fields = {**nested, **row}
+                case _:
+                    fields = {**row}
             if show is not None:
                 fields.setdefault("show_id", show.id)
                 fields.setdefault("show_title", show.title)
-            episodes.append(RemoteEpisode.model_validate(fields).episode())
+            remote: RemoteEpisode = RemoteEpisode.model_validate(fields)
+            episodes.append(remote.episode())
         return episodes
 
     async def shows(self) -> list[Show]:
-        return [
-            RemoteShow.model_validate(row).show()
-            async for row in self._rows("followed_shows_list")
-        ]
+        shows = []
+        async for row in self._rows("followed_shows_list"):
+            remote: RemoteShow = RemoteShow.model_validate(row)
+            shows.append(remote.show())
+        return shows

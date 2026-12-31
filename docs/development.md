@@ -1,6 +1,6 @@
 # Development
 
-Snipcast uses [FastAPI Canon](https://github.com/mathisarends/fastapi-canon) to register two features. The library handles catalog refresh and browsing. Playback handles output control and progress reports. Both expose MCP tools and Sonos endpoints. Canon checks the Sonos HTTP contracts at startup. The manifest and playback reporting endpoints use Pydantic models for JSON. The SMAPI endpoint returns SOAP responses and faults as XML.
+Snipcast uses [FastAPI Canon](https://github.com/mathisarends/fastapi-canon) to register three features. The account feature signs in to Snipd at `/login`. The library handles catalog refresh and browsing. Playback handles output control and progress reports. The last two expose MCP tools and Sonos endpoints. Canon checks the Sonos HTTP contracts at startup. The manifest and playback reporting endpoints use Pydantic models for JSON. The SMAPI endpoint returns SOAP responses and faults as XML.
 
 [Smelt](https://github.com/mathisarends/smelt) checks layer boundaries, public names, JSON types and tests. Canon takes the status and response model of a Sonos route from its defaults and return type. For SOAP, `response_model=None` leaves the XML body to `SoapResponse`.
 

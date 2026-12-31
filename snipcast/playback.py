@@ -1,3 +1,4 @@
+import copy
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import NamedTuple, Protocol
@@ -14,6 +15,9 @@ from .models import (
     PlaybackState,
     PlaybackStatus,
     PlayedItem,
+    PlayerNotRunningError,
+    PlayerState,
+    PlayerStatus,
     UnknownSessionError,
 )
 from .sonos import open_sonos_output
@@ -23,9 +27,19 @@ from .sonos import play_episode as play_episode
 class PlaybackOutput(Protocol):
     identity: str
 
-    async def play(self, url: str, title: str, offset_ms: int) -> None: ...
+    async def play(
+        self, url: str, title: str, offset_ms: int, *, speed: float = 1.0
+    ) -> None: ...
     async def position(self) -> tuple[str, int]: ...
+    async def state(self) -> PlayerState: ...
+    async def duration(self) -> int | None: ...
     async def pause(self) -> None: ...
+    async def resume(self) -> None: ...
+    async def seek(self, offset_ms: int) -> None: ...
+    async def speed(self) -> float: ...
+    async def set_speed(self, speed: float) -> None: ...
+    async def volume(self) -> int: ...
+    async def set_volume(self, level: int) -> None: ...
 
 
 def select_output(output: str | None, room: str | None, default: str | None) -> str:
@@ -47,8 +61,9 @@ class _CurrentTrack(NamedTuple):
 
 
 class PlaybackService:
-    def __init__(self, catalog: Catalog):
+    def __init__(self, catalog: Catalog, *, default_speed: float = 1.0):
         self._catalog = catalog
+        self._default_speed = default_speed
         self.directory = catalog.path.parent
         self._lock = AsyncFileLock(self.directory / "playback.lock", timeout=45)
 
@@ -67,17 +82,79 @@ class PlaybackService:
             yield sonos
 
     async def play(
-        self, episode_id: str, target: str, *, from_start: bool = False
+        self,
+        episode_id: str,
+        target: str,
+        *,
+        from_start: bool = False,
+        speed: float | None = None,
     ) -> str:
         async with self._lock:
-            item = await self._catalog.get(episode_id)
-            if not isinstance(item, Episode):
-                raise PlaybackError("Choose an episode ID from the library.")
-            url = item.require_audio_url()
+            episode = await self._episode(episode_id)
+            url = episode.require_audio_url()
+            offset = 0 if from_start else episode.resume_ms
+            if speed is None:
+                speed = self._speed_for(target)
             async with self._open(target, launch=True) as output:
-                await output.play(url, item.title, 0 if from_start else item.resume_ms)
+                await output.play(url, episode.title, offset, speed=speed)
                 await self._catalog.set_output_episode(output.identity, episode_id)
-        return item.title
+        return episode.title
+
+    async def resume(self, target: str) -> str:
+        async with self._lock:
+            sessions = await self._catalog.sessions()
+            launch = any(session.output == target for session in sessions)
+            async with self._open(target, launch=launch) as output:
+                if await output.state() != PlayerState.STOPPED:
+                    current = await self._current(output)
+                    await output.resume()
+                    return current.session.episode.title
+                session = await self._session(output)
+                episode = await self._episode(f"ep:{session.episode.id}")
+                await output.play(
+                    episode.require_audio_url(),
+                    episode.title,
+                    episode.resume_ms,
+                    speed=self._speed_for(target),
+                )
+                return episode.title
+
+    async def status(self, target: str) -> PlayerStatus:
+        async with self._lock:
+            try:
+                async with self._open(target) as output:
+                    return await self._status(output, target)
+            except PlayerNotRunningError:
+                return PlayerStatus(output=target, state=PlayerState.STOPPED)
+
+    async def seek(
+        self, target: str, *, to_ms: int | None = None, by_ms: int | None = None
+    ) -> PlayerStatus:
+        async with self._lock, self._open(target) as output:
+            session, _, position = await self._current(output)
+            position = _change(position, to=to_ms, by=by_ms)
+            duration = await output.duration()
+            if duration is not None and position >= duration:
+                raise PlaybackError("Choose a position before the end of the episode.")
+            await output.seek(position)
+            await self._save(session.episode, position)
+            status = await self._status(output, target)
+            return copy.replace(status, position_ms=position)
+
+    async def set_speed(self, target: str, speed: float) -> PlayerStatus:
+        async with self._lock, self._open(target) as output:
+            await self._current(output)
+            await output.set_speed(speed)
+            return await self._status(output, target)
+
+    async def set_volume(
+        self, target: str, *, level: int | None = None, delta: int | None = None
+    ) -> int:
+        async with self._lock, self._open(target) as output:
+            current = await output.volume()
+            volume = min(100, _change(current, to=level, by=delta))
+            await output.set_volume(volume)
+            return volume
 
     async def pause(self, target: str) -> str:
         async with self._lock, self._open(target) as output:
@@ -93,7 +170,8 @@ class PlaybackService:
             async with self._open(target, launch=True) as destination:
                 if origin.identity == destination.identity:
                     raise PlaybackError("Both targets refer to the same output.")
-                await destination.play(url, episode.title, position)
+                speed = self._speed_for(target)
+                await destination.play(url, episode.title, position, speed=speed)
                 await self._catalog.set_output_episode(
                     destination.identity, f"ep:{episode.id}"
                 )
@@ -143,19 +221,64 @@ class PlaybackService:
             await self._save(session.episode, status.position_ms)
             return status
 
+    async def _status(self, output: PlaybackOutput, target: str) -> PlayerStatus:
+        state = await output.state()
+        volume = await output.volume()
+        status = PlayerStatus(output=target, state=state, volume=volume)
+        if state == PlayerState.STOPPED:
+            return status
+        try:
+            session, _, position = await self._current(output)
+        except PlaybackError:
+            return status
+        duration = await output.duration()
+        speed = await output.speed()
+        return PlayerStatus(
+            output=target,
+            state=state,
+            episode_id=f"ep:{session.episode.id}",
+            episode=session.episode.title,
+            show=session.episode.show_title,
+            position_ms=position,
+            duration_ms=duration,
+            speed=speed,
+            volume=volume,
+        )
+
     async def _current(self, output: PlaybackOutput) -> _CurrentTrack:
+        session = await self._session(output)
+        url, position = await output.position()
+        if url != session.episode.require_audio_url():
+            raise PlaybackError("The source has changed to another track.")
+        return _CurrentTrack(session, url, position)
+
+    async def _session(self, output: PlaybackOutput) -> PlaybackSession:
         for session in await self._catalog.sessions():
             if session.output == output.identity:
-                url, position = await output.position()
-                if url != session.episode.require_audio_url():
-                    raise PlaybackError("The source has changed to another track.")
-                return _CurrentTrack(session, url, position)
+                return session
         raise PlaybackError("Start an episode on this output with Snipcast first.")
+
+    async def _episode(self, episode_id: str) -> Episode:
+        item = await self._catalog.get(episode_id)
+        if not isinstance(item, Episode):
+            raise PlaybackError("Choose an episode ID from the library.")
+        return item
+
+    def _speed_for(self, target: str) -> float:
+        return self._default_speed if target == "local" else 1.0
 
     async def _save(self, episode: Episode, position: int) -> None:
         await self._catalog.save_positions(
             [PlayedItem(objectId=f"ep:{episode.id}", positionMillis=position)]
         )
+
+
+def _change(current: int, *, to: int | None, by: int | None) -> int:
+    if to is not None and by is None:
+        return max(0, to)
+    if by is not None and to is None:
+        return max(0, current + by)
+    raise PlaybackError("Choose either an exact value or a relative change.")
 
 
 def _sonos_session(sessions: list[PlaybackSession], session_id: str) -> PlaybackSession:

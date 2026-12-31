@@ -2,12 +2,12 @@ from typing import Annotated
 
 from fastapi import Request
 from fastapi_canon import Inject, Router
-from pydantic import Field
+from pydantic import Field, NonNegativeInt
 
 from snipcast.catalog import Catalog
 from snipcast.config import Config
 from snipcast.groups import open_groups
-from snipcast.models import PlaybackStatus, Room
+from snipcast.models import PlaybackStatus, PlayerStatus, Room
 from snipcast.playback import PlaybackService, select_output
 
 from .errors import playback_failed, sonos_unavailable, unknown_episode, unknown_session
@@ -24,7 +24,8 @@ from .schemas import (
 router = Router(namespace="snipcast")
 
 
-type OutputName = Annotated[str, Field(pattern=r"^(local|sonos:.+)$")]
+type OutputName = Annotated[str, Field(pattern=r"^(local|sonos:.+|sonos-ip:.+)$")]
+type Speed = Annotated[float, Field(ge=0.5, le=3)]
 
 
 @router.get("/speakers", operation_id="speakers", raises=[sonos_unavailable])
@@ -85,11 +86,13 @@ async def list_rooms() -> list[str]:
 
 @router.mcp.tool(
     name="play_episode",
-    raises=[unknown_episode, playback_failed],
+    raises=[unknown_episode, playback_failed, sonos_unavailable],
     description=(
         "Play a library episode, resuming unless from_start is true.\n\n"
-        "Choose a Sonos room or an output (local on the server, or sonos:NAME).\n"
-        "Omit both to use the configured default_output."
+        "Choose a Sonos room or an output: local on the server, sonos:NAME or\n"
+        "sonos-ip:ADDRESS.\n"
+        "Omit both to use the configured default_output.\n"
+        "Only local plays at a speed other than 1."
     ),
 )
 async def start_episode(
@@ -100,14 +103,110 @@ async def start_episode(
     room: str | None = None,
     from_start: bool = False,
     output: OutputName | None = None,
+    speed: Speed | None = None,
 ) -> str:
     target = select_output(output, room, config.default_output)
-    title = await playback.play(episode_id, target, from_start=from_start)
+    title = await playback.play(episode_id, target, from_start=from_start, speed=speed)
     return f"Playing {title} on {target}."
 
 
 @router.mcp.tool(
-    raises=[playback_failed],
+    raises=[playback_failed, sonos_unavailable],
+    description=(
+        "Show what an output is doing: state, episode, position, speed and volume.\n\n"
+        "Omit output to use the configured default_output. The episode is null if\n"
+        "Snipcast did not start the current audio."
+    ),
+)
+async def get_playback(
+    playback: Inject[PlaybackService],
+    config: Inject[Config],
+    output: OutputName | None = None,
+) -> PlayerStatus:
+    target = select_output(output, None, config.default_output)
+    return await playback.status(target)
+
+
+@router.mcp.tool(
+    raises=[unknown_episode, playback_failed, sonos_unavailable],
+    description=(
+        "Continue the paused episode on an output, or its last episode if it stopped.\n\n"
+        "Omit output to use the configured default_output."
+    ),
+)
+async def resume_output(
+    playback: Inject[PlaybackService],
+    config: Inject[Config],
+    output: OutputName | None = None,
+) -> str:
+    target = select_output(output, None, config.default_output)
+    title = await playback.resume(target)
+    return f"Playing {title} on {target}."
+
+
+@router.mcp.tool(
+    raises=[playback_failed, sonos_unavailable],
+    description=(
+        "Jump within the current episode.\n\n"
+        "Pass either position_seconds from the start of the episode, or delta_seconds\n"
+        "to skip forward or, if negative, back. Omit output to use default_output."
+    ),
+)
+async def seek(
+    playback: Inject[PlaybackService],
+    config: Inject[Config],
+    *,
+    position_seconds: NonNegativeInt | None = None,
+    delta_seconds: int | None = None,
+    output: OutputName | None = None,
+) -> PlayerStatus:
+    target = select_output(output, None, config.default_output)
+    to_ms = None if position_seconds is None else position_seconds * 1000
+    by_ms = None if delta_seconds is None else delta_seconds * 1000
+    return await playback.seek(target, to_ms=to_ms, by_ms=by_ms)
+
+
+@router.mcp.tool(
+    raises=[playback_failed, sonos_unavailable],
+    description=(
+        "Change the volume and return the new level from 0 to 100.\n\n"
+        "Pass either level or a relative delta. A Sonos change applies to the whole\n"
+        "group. Omit output to use the configured default_output."
+    ),
+)
+async def set_volume(
+    playback: Inject[PlaybackService],
+    config: Inject[Config],
+    *,
+    level: Annotated[int, Field(ge=0, le=100)] | None = None,
+    delta: Annotated[int, Field(ge=-100, le=100)] | None = None,
+    output: OutputName | None = None,
+) -> int:
+    target = select_output(output, None, config.default_output)
+    return await playback.set_volume(target, level=level, delta=delta)
+
+
+@router.mcp.tool(
+    raises=[playback_failed, sonos_unavailable],
+    description=(
+        "Change the speed of the current episode, keeping its pitch.\n\n"
+        "Works on local. Sonos plays at normal speed only. Omit output to use the\n"
+        "configured default_output."
+    ),
+)
+async def set_speed(
+    playback: Inject[PlaybackService],
+    config: Inject[Config],
+    speed: Speed,
+    *,
+    output: OutputName | None = None,
+) -> PlayerStatus:
+    target = select_output(output, None, config.default_output)
+    return await playback.set_speed(target, speed)
+
+
+@router.mcp.tool(
+    raises=[playback_failed, sonos_unavailable],
     description="Continue the current episode on another output. Use local or sonos:NAME for each.",
 )
 async def switch_output(
@@ -118,9 +217,17 @@ async def switch_output(
 
 
 @router.mcp.tool(
-    raises=[playback_failed],
-    description="Pause direct playback on local or sonos:NAME and save the episode position.",
+    raises=[playback_failed, sonos_unavailable],
+    description=(
+        "Pause direct playback on local or sonos:NAME and save the episode position.\n\n"
+        "Omit output to use the configured default_output."
+    ),
 )
-async def pause_output(playback: Inject[PlaybackService], output: OutputName) -> str:
-    title = await playback.pause(output)
-    return f"Paused {title} on {output}."
+async def pause_output(
+    playback: Inject[PlaybackService],
+    config: Inject[Config],
+    output: OutputName | None = None,
+) -> str:
+    target = select_output(output, None, config.default_output)
+    title = await playback.pause(target)
+    return f"Paused {title} on {target}."
