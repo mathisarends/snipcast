@@ -1,6 +1,6 @@
 from fastapi import Request
 from fastapi.responses import PlainTextResponse, RedirectResponse
-from fastapi_canon import Inject, Router
+from fastapi_canon import CanonResponse, Inject, Router
 from starlette.background import BackgroundTask
 
 from snipcast.features.library.application.ports import SignInFlow
@@ -14,9 +14,9 @@ router = Router(namespace="snipcast", raises=[errors.SIGN_IN_FAILED])
 @router.get(
     "/login",
     operation_id="login",
-    status_code=303,
-    response_model=None,
-    response_class=RedirectResponse,
+    response=CanonResponse.empty(
+        status=303, description="Redirect to Snipd sign-in", headers=["Location"]
+    ),
 )
 async def login(request: Request, sign_in: Inject[SignInFlow]) -> RedirectResponse:
     if request.url.hostname not in {"127.0.0.1", "localhost"}:
@@ -32,8 +32,11 @@ async def login(request: Request, sign_in: Inject[SignInFlow]) -> RedirectRespon
     "/login/callback",
     operation_id="finish_login",
     name="finish_login",
-    response_model=None,
-    response_class=PlainTextResponse,
+    response=CanonResponse(
+        media_type="text/plain",
+        schema={"type": "string"},
+        description="Snipd sign-in confirmation",
+    ),
 )
 async def finish_login(
     sign_in: Inject[SignInFlow],

@@ -44,6 +44,7 @@ architecture:
     snipcast.storage.catalog: [aiosqlite]
     services: [filelock]
     adapters: [pydantic]
+    snipcast.features.library.application.service: [structlog]
     snipcast.features.library.infrastructure.auth: [filelock, httpx2, mcp]
     snipcast.features.library.infrastructure.feeds: [defusedxml, httpx]
     snipcast.features.library.infrastructure.snipd: [mcp]

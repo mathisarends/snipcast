@@ -4,7 +4,8 @@ from pathlib import Path
 import uvicorn
 from dishka import Provider, Scope
 from fastapi import FastAPI
-from fastapi_canon import Application, ErrorOptions
+from fastapi_canon import Application
+from fastapi_canon.integrations.logging import Logging, Redaction, uvicorn_config
 from fastapi_canon.integrations.mcp import Mcp
 
 from .config import Config
@@ -12,15 +13,13 @@ from .features.library.feature import feature as library
 from .features.library.presentation.background import background
 from .features.playback.feature import feature as playback
 
+_SERVICE_NAME = "Snipcast"
+_LOGGING = Logging(redaction=Redaction(query_params=("code", "state")))
+
 application = Application(
-    "Snipcast",
+    _SERVICE_NAME,
     features=[library, playback],
-    integrations=[Mcp(stateless_http=True)],
-    errors=ErrorOptions(
-        include_validation_errors=False,
-        include_http_exceptions=False,
-        include_unhandled_errors=False,
-    ),
+    integrations=[_LOGGING, Mcp(stateless_http=True)],
     background=[background],
     grace_seconds=0,
 )
@@ -42,14 +41,21 @@ def main() -> None:
         config = Config.load(args.config)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
-    uvicorn.run(create_app(config), host=args.host, port=args.port)
+    log_config = uvicorn_config(_LOGGING, service=_SERVICE_NAME)
+    uvicorn.run(
+        create_app(config),
+        host=args.host,
+        port=args.port,
+        log_config=log_config,
+        access_log=False,
+    )
 
 
 def create_app(config: Config) -> FastAPI:
     settings = Provider(scope=Scope.APP)
     settings.provide(lambda: config, provides=Config)
     app = FastAPI(
-        title="Snipcast",
+        title=_SERVICE_NAME,
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
