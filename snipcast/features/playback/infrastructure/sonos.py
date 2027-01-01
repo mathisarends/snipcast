@@ -12,32 +12,15 @@ from sonosify import (
     TransportState,
 )
 
-from snipcast.features.library.domain import Episode
 from snipcast.features.playback.application.ports import PlaybackOutput
 from snipcast.features.playback.domain.errors import (
     PlaybackError,
     SonosUnavailableError,
 )
-from snipcast.features.playback.domain.models import PlayerState, require_audio_url
+from snipcast.features.playback.domain.models import PlayerState
 
 _PLAYBACK_TIMEOUT_SECONDS = 12
 _POLL_INTERVAL_SECONDS = 0.2
-
-
-async def play_episode(
-    speaker: SpeakerClient, episode: Episode, offset_ms: int
-) -> None:
-    await _start(
-        speaker, require_audio_url(episode), episode.title, offset_ms=offset_ms
-    )
-
-
-async def _start(
-    speaker: SpeakerClient, url: str, title: str, *, offset_ms: int
-) -> None:
-    await speaker.play_uri(url, title=title)
-    if offset_ms >= 1000:
-        await _seek(speaker, offset_ms)
 
 
 async def _seek(speaker: SpeakerClient, offset_ms: int) -> None:
@@ -70,7 +53,9 @@ class SonosOutput(PlaybackOutput):
         self, url: str, title: str, offset_ms: int, *, speed: float = 1.0
     ) -> None:
         _require_normal_speed(speed)
-        await _start(self.speaker, url, title, offset_ms=offset_ms)
+        await self.speaker.play_uri(url, title=title)
+        if offset_ms >= 1000:
+            await _seek(self.speaker, offset_ms)
         try:
             await self._confirm(url, offset_ms)
         except TimeoutError:

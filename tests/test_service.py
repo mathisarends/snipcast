@@ -16,7 +16,8 @@ from snipcast.features.library.domain import Episode
 from snipcast.features.library.infrastructure.snipd import Snipd
 from snipcast.features.library.infrastructure.sources import snipd_snapshot
 from snipcast.features.library.presentation.smapi import SOAP, SONOS
-from snipcast.features.playback.infrastructure.sonos import play_episode
+from snipcast.features.playback.domain.models import require_audio_url
+from snipcast.features.playback.infrastructure.sonos import SonosOutput
 from snipcast.server import create_app
 from snipcast.storage.catalog import Catalog
 
@@ -233,7 +234,13 @@ async def test_mcp_to_sonos_browse_playback_and_resume(tmp_path: Path):
         command = ET.fromstring(req.content).find(f"{{{SOAP}}}Body")
         assert command is not None
         commands.append(command[0])
-        return httpx2.Response(200, content=b"<Envelope><Body/></Envelope>")
+        return httpx2.Response(
+            200,
+            content=b"""<Envelope><Body><Response>
+            <CurrentTransportState>PLAYING</CurrentTransportState>
+            <TrackURI>https://lab.example/audio.mp3?a=1&amp;b=2</TrackURI>
+            <RelTime>0:00:12</RelTime></Response></Body></Envelope>""",
+        )
 
     item = await catalog.get("ep:pilot")
     assert isinstance(item, Episode)
@@ -241,11 +248,14 @@ async def test_mcp_to_sonos_browse_playback_and_resume(tmp_path: Path):
         httpx2.AsyncClient(transport=httpx2.MockTransport(av_transport)) as http2,
         SpeakerClient("127.0.0.1", http_client=http2) as speaker,
     ):
-        await play_episode(speaker, item, item.resume_ms)
+        output = SonosOutput(speaker, "sonos:127.0.0.1")
+        await output.play(require_audio_url(item), item.title, item.resume_ms)
     assert [c.tag.rsplit("}", 1)[-1] for c in commands] == [
         "SetAVTransportURI",
         "Play",
         "Seek",
+        "GetTransportInfo",
+        "GetPositionInfo",
     ]
     assert commands[0].findtext("CurrentURI") == "https://lab.example/audio.mp3?a=1&b=2"
     assert commands[2].findtext("Target") == "0:00:12"

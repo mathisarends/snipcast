@@ -8,7 +8,7 @@ from pydantic import AnyHttpUrl
 
 from snipcast.config import Config
 from snipcast.features.library.domain import Episode, Folder, Snapshot
-from snipcast.features.library.infrastructure.sources import rss_snapshot
+from snipcast.features.library.infrastructure.sources import SourceSnapshots
 from snipcast.features.playback.domain import PlayedItem
 from snipcast.storage.catalog import Catalog
 
@@ -97,7 +97,7 @@ async def test_catalog_snapshots_positions_and_failed_refresh(tmp_path: Path):
         data_dir=tmp_path, feeds={"lr": AnyHttpUrl("https://podcast.example/rss")}
     )
     async with httpx.AsyncClient(transport=httpx.MockTransport(rss)) as http:
-        snapshot = await rss_snapshot(http, config)
+        snapshot = await SourceSnapshots(config, http).rss(config)
     catalog = await Catalog.open(tmp_path)
     await catalog.replace("rss", snapshot)
     key = next(iter(snapshot.episodes))

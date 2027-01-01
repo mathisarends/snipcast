@@ -1,9 +1,7 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.42.0/docs/schema/smelt.schema.json
-version: 5
-extends: [.smelt/base.yml]
-
-extensions:
-  - package:smelt-cli/dishka
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.43.0/docs/schema/smelt.schema.json
+version: 6
+extends: [.smelt/style.yml]
+extensions: [package:smelt-cli/dishka]
 
 project:
   source_roots: [.]
@@ -11,80 +9,22 @@ project:
   test_roots: [tests]
 
 architecture:
-  composition_root: [snipcast.server]
-  packages:
-    snipcast:
-      match: snipcast
-      public_symbols:
-        - names:
-            - features.library.infrastructure.auth.Credentials.get_client_info
-            - features.library.infrastructure.auth.Credentials.set_client_info
-          reason: The MCP OAuth provider calls these methods through its token storage protocol.
-        - names: [features.playback.infrastructure.sonos.play_episode]
-          reason: Callers with an existing Sonos speaker client can start an episode at a position.
-        - names: [server.create_app]
-          reason: ASGI hosts and tests build the app with their own configuration.
-        - names: [features.library.infrastructure.feeds.parse_feed]
-          reason: Callers can parse RSS bytes without fetching the feed over HTTP.
-        - names:
-            - features.library.infrastructure.sources.rss_snapshot
-            - features.library.infrastructure.sources.snipd_snapshot
-          reason: Callers can build snapshots with their own clients before writing to the catalog.
-  layers:
-    models: []
-    state: [models]
-    services: [models, state]
-    adapters: [models, state, services]
-    endpoints: [models, state, services]
-    wiring: [models, state, services, adapters, endpoints]
-  third_party:
-    snipcast.server: [dishka, fastapi, fastapi_canon, uvicorn]
-    models: [pydantic]
-    snipcast.config: [fastapi_canon, platformdirs, pydantic, pydantic_settings]
-    snipcast.storage.catalog: [aiosqlite]
-    services: [filelock]
-    adapters: [pydantic]
-    snipcast.features.library.application.service: [structlog]
-    snipcast.features.library.infrastructure.auth: [filelock, httpx2, mcp]
-    snipcast.features.library.infrastructure.feeds: [defusedxml, httpx]
-    snipcast.features.library.infrastructure.snipd: [mcp]
-    snipcast.features.library.infrastructure.sources: [httpx, httpx2, mcp]
-    snipcast.features.playback.infrastructure.groups: [httpx2, sonosify]
-    snipcast.features.playback.infrastructure.sonos: [sonosify]
-    endpoints: [fastapi_canon, pydantic]
-    snipcast.features.library.presentation.routers.library: [fastapi]
-    snipcast.features.library.presentation.routers.login: [fastapi, starlette]
-    snipcast.features.library.presentation.smapi: [defusedxml]
-    snipcast.features.playback.presentation.router: [fastapi]
-    wiring: [dishka, fastapi_canon]
-  layer_modules:
-    models: [snipcast.features]
-    state: [snipcast.config, snipcast.storage]
-    services:
-      - snipcast.features.library.application
-      - snipcast.features.playback.application
-    adapters:
-      - snipcast.features.library.infrastructure
-      - snipcast.features.playback.infrastructure
-    endpoints:
-      - snipcast.features.library.presentation
-      - snipcast.features.playback.presentation
-    wiring:
-      - snipcast.features.library.feature
-      - snipcast.features.library.infrastructure.provider
-      - snipcast.features.playback.feature
-      - snipcast.features.playback.infrastructure.provider
+  import_graph: {cycles: [modules]}
 
 docs:
   allow: [README.md]
   markdown: [README.md]
-  prose_budgets:
-    README.md: 800
-
-style:
-  discriminator_name: type
+  prose_budgets: {README.md: 800}
 
 rules:
+  api/misplaced-dunder-all: on
+  architecture/import-cycle: on
+  complexity/inline-constructor-receiver: on
   dishka/redundant-provider: on
+  docs/excess-instruction-words: {max: 250}
   docs/missing-document-budget: on
   layout/excess-module-name-parts: {max: 2}
+  modeling/discriminator-name-convention: {name: type}
+  modeling/duplicate-str-enum: on
+  typing/prefer-type-statement: on
+  visibility/foreign-private-access: on
