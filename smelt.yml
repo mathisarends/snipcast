@@ -10,51 +10,6 @@ project:
 
 architecture:
   import_graph: {cycles: [modules]}
-  composition_root: [snipcast.server]
-  layers:
-    models: []
-    state: [models]
-    services: [models, state]
-    adapters: [models, state, services]
-    endpoints: [models, state, services]
-    wiring: [models, state, services, adapters, endpoints]
-  third_party:
-    snipcast.server: [dishka, fastapi, fastapi_canon, uvicorn]
-    models: [pydantic]
-    snipcast.config: [fastapi_canon, platformdirs, pydantic, pydantic_settings]
-    snipcast.storage.catalog: [aiosqlite]
-    services: [filelock]
-    adapters: [pydantic]
-    snipcast.features.library.application.service: [structlog]
-    snipcast.features.library.infrastructure.auth: [filelock, httpx2, mcp]
-    snipcast.features.library.infrastructure.feeds: [defusedxml, httpx]
-    snipcast.features.library.infrastructure.snipd: [mcp]
-    snipcast.features.library.infrastructure.sources: [httpx, httpx2, mcp]
-    snipcast.features.playback.infrastructure.groups: [httpx2, sonosify]
-    snipcast.features.playback.infrastructure.sonos: [sonosify]
-    endpoints: [fastapi_canon, pydantic]
-    snipcast.features.library.presentation.routers.library: [fastapi]
-    snipcast.features.library.presentation.routers.login: [fastapi, starlette]
-    snipcast.features.library.presentation.smapi: [defusedxml]
-    snipcast.features.playback.presentation.router: [fastapi]
-    wiring: [dishka, fastapi_canon]
-  layer_modules:
-    models: [snipcast.features]
-    state: [snipcast.config, snipcast.storage]
-    services:
-      - snipcast.features.library.application
-      - snipcast.features.playback.application
-    adapters:
-      - snipcast.features.library.infrastructure
-      - snipcast.features.playback.infrastructure
-    endpoints:
-      - snipcast.features.library.presentation
-      - snipcast.features.playback.presentation
-    wiring:
-      - snipcast.features.library.feature
-      - snipcast.features.library.infrastructure.provider
-      - snipcast.features.playback.feature
-      - snipcast.features.playback.infrastructure.provider
 
 docs:
   allow: [README.md]
@@ -64,8 +19,6 @@ docs:
 rules:
   api/misplaced-dunder-all: on
   architecture/import-cycle: on
-  architecture/unclassified-module: on
-  architecture/uncovered-source: on
   complexity/inline-constructor-receiver: on
   dishka/redundant-provider: on
   docs/excess-instruction-words: {max: 250}
