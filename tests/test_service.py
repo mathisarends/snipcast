@@ -1,9 +1,11 @@
+import json
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import httpx
 import httpx2
 import pytest
+from fastapi.testclient import TestClient
 from fastapi_canon import check_app
 from mcp import Client
 from mcp.server.mcpserver import MCPServer
@@ -33,12 +35,59 @@ def test_sonos_http_contract(tmp_path: Path):
     assert soap["operationId"] == "soap"
     assert "text/xml" in soap["requestBody"]["content"]
     assert set(soap["responses"]["200"]["content"]) == {"text/xml"}
-    assert set(soap["responses"]["500"]["content"]) == {"text/xml"}
+    assert set(soap["responses"]["500"]["content"]) == {
+        "text/xml",
+        "application/problem+json",
+    }
     reporting = paths["/v2.3/report/timePlayed"]["post"]
     assert reporting["operationId"] == "time_played"
     assert reporting["responses"]["200"]["content"]["application/json"]["schema"] == {
         "$ref": "#/components/schemas/PlaybackReportResponse"
     }
+
+
+def test_login_validation_uses_canon_problem_and_request_log(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    app = create_app(Config(data_dir=tmp_path, refresh_minutes=0))
+    operation = app.openapi()["paths"]["/login/callback"]["get"]
+    assert "text/plain" in operation["responses"]["200"]["content"]
+    assert "application/problem+json" in operation["responses"]["422"]["content"]
+    oauth_code = "example-private-oauth-code"
+    with TestClient(app) as client:
+        response = client.get("/login/callback", params={"code": oauth_code})
+
+    assert response.status_code == 422
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json()["code"] == "validation_error"
+    assert response.json()["issues"][0]["path"] == ["query", "state"]
+
+    stderr = capsys.readouterr().err
+    assert oauth_code not in stderr
+    records = [json.loads(line) for line in stderr.splitlines()]
+    (request,) = [row for row in records if row["event"] == "http.request.completed"]
+    assert request["request_id"] == response.headers["x-request-id"]
+    assert request["operation"] == "finish_login"
+    assert request["problem_code"] == "validation_error"
+    assert request["status"] == 422
+
+
+def test_canon_handles_routing_and_unexpected_errors(tmp_path: Path):
+    data_file = tmp_path / "not-a-directory"
+    data_file.touch()
+    app = create_app(Config(data_dir=data_file, refresh_minutes=0))
+    with TestClient(app, raise_server_exceptions=False) as client:
+        wrong_method = client.post("/manifest")
+        unavailable = client.post("/smapi", content="<bad/>")
+
+    assert wrong_method.status_code == 405
+    assert wrong_method.headers["allow"] == "GET"
+    assert wrong_method.headers["content-type"] == "application/problem+json"
+    assert wrong_method.json()["code"] == "http_405"
+    assert unavailable.status_code == 500
+    assert unavailable.headers["content-type"] == "application/problem+json"
+    assert unavailable.json()["code"] == "internal_error"
+    assert data_file.name not in unavailable.text
 
 
 async def call(client: httpx.AsyncClient, method: str, **fields: str) -> ET.Element:

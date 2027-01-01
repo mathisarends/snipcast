@@ -115,13 +115,20 @@ async def test_browse_search_and_control_an_episode(tmp_path: Path, mpv: Mpv):
         assert problem(ambiguous)["code"] == "playback_failed"
 
 
-async def test_sync_tool_explains_how_to_sign_in(tmp_path: Path):
+async def test_sync_tool_explains_how_to_sign_in(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
     app = create_app(Config(data_dir=tmp_path, refresh_minutes=0))
     async with connect(app, Snapshot()) as client:
         result = await client.call_tool("snipcast_sync_library", {})
     error = problem(result)
     assert error["code"] == "sign_in_required"
     assert "/login" in error["detail"]
+    records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    (call,) = [row for row in records if row["event"] == "mcp.tool.completed"]
+    assert call["operation"] == "snipcast_sync_library"
+    assert call["problem_code"] == "sign_in_required"
+    assert call["request_id"]
 
 
 async def test_sync_tool_reports_missing_audio(

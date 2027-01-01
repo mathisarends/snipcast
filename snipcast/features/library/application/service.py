@@ -1,6 +1,6 @@
 import copy
-import logging
 
+import structlog
 from filelock import FileLock, Timeout
 
 from snipcast.config import Config
@@ -10,7 +10,7 @@ from snipcast.storage.catalog import Catalog
 
 from .ports import LibrarySources
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 class LibrarySync:
@@ -26,19 +26,20 @@ class LibrarySync:
             if self._config.feeds or await self._sources.signed_in():
                 await self.sync_library()
         except SignInRequiredError:
-            logger.warning("The Snipd sign-in has expired. Open /login to renew it.")
-        except SyncError as exc:
-            logger.warning("Library sync failed: %s", exc)
+            logger.warning("library.sync.sign_in_required", sign_in_path="/login")
         except Exception as exc:
-            logger.warning("Library sync failed (%s).", type(exc).__name__)
+            cause = exc.__cause__ or exc
+            logger.warning("library.sync.failed", error_type=type(cause).__name__)
 
     async def sync_library(self) -> list[Episode]:
         try:
-            return await self._refresh()
+            episodes = await self._refresh()
         except Timeout:
             raise SyncError("Another sync or sign-in is still running.") from None
         except (ValueError, OSError) as exc:
             raise SyncError(str(exc)) from exc
+        logger.info("library.sync.completed", episodes=len(episodes))
+        return episodes
 
     async def _refresh(self) -> list[Episode]:
         config = self._config

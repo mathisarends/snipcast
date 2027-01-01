@@ -14,6 +14,7 @@ from mcp import Client, ClientSession
 from mcp.server.mcpserver import MCPServer
 from mcp.shared.auth import OAuthToken
 from pydantic import AnyHttpUrl
+from structlog.testing import capture_logs
 
 from snipcast.config import Config
 from snipcast.features.library.application.service import LibrarySync
@@ -108,10 +109,30 @@ async def test_feeds_are_imported_without_an_account(
 ):
     catalog = await Catalog.open(tmp_path)
     config = Config(data_dir=tmp_path, feeds={"lab": AnyHttpUrl(FEED)})
-    (episode,) = await sync_library(catalog, config)
+    with capture_logs() as logs:
+        (episode,) = await sync_library(catalog, config)
     assert episode.title == "Pilot"
     _, (show,) = await catalog.browse("feeds", 0, 5)
     assert show.id == "feed:lab"
+    assert {
+        "event": "library.sync.completed",
+        "episodes": 1,
+        "log_level": "info",
+    } in logs
+
+
+async def test_failed_background_refresh_logs_error_type(tmp_path: Path):
+    config = Config(data_dir=tmp_path, feeds={"lab": AnyHttpUrl(FEED)})
+    catalog = await Catalog.open(tmp_path)
+    with FileLock(tmp_path / "snipd.lock"), capture_logs() as logs:
+        await LibrarySync(catalog, config, Sources(config)).try_refresh()
+    assert logs == [
+        {
+            "event": "library.sync.failed",
+            "error_type": "SyncError",
+            "log_level": "warning",
+        }
+    ]
 
 
 async def test_only_unmapped_feeds_are_listed_beside_the_snipd_library(
