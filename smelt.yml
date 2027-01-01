@@ -1,9 +1,7 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.42.0/docs/schema/smelt.schema.json
-version: 5
-extends: [.smelt/base.yml]
-
-extensions:
-  - package:smelt-cli/dishka
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.43.0/docs/schema/smelt.schema.json
+version: 6
+extends: [.smelt/style.yml]
+extensions: [package:smelt-cli/dishka]
 
 project:
   source_roots: [.]
@@ -11,6 +9,7 @@ project:
   test_roots: [tests]
 
 architecture:
+  import_graph: {cycles: [modules]}
   composition_root: [snipcast.server]
   packages:
     snipcast:
@@ -78,13 +77,19 @@ architecture:
 docs:
   allow: [README.md]
   markdown: [README.md]
-  prose_budgets:
-    README.md: 800
-
-style:
-  discriminator_name: type
+  prose_budgets: {README.md: 800}
 
 rules:
+  api/misplaced-dunder-all: on
+  architecture/import-cycle: on
+  architecture/unclassified-module: on
+  architecture/uncovered-source: on
+  complexity/inline-constructor-receiver: on
   dishka/redundant-provider: on
+  docs/excess-instruction-words: {max: 250}
   docs/missing-document-budget: on
   layout/excess-module-name-parts: {max: 2}
+  modeling/discriminator-name-convention: {name: type}
+  modeling/duplicate-str-enum: on
+  typing/prefer-type-statement: on
+  visibility/foreign-private-access: on
