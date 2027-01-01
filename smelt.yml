@@ -35,7 +35,7 @@ architecture:
     adapters: [pydantic]
     snipcast.auth: [filelock, httpx2, mcp]
     snipcast.catalog: [aiosqlite]
-    snipcast.config: [platformdirs, pydantic_settings]
+    snipcast.config: [fastapi_canon, platformdirs, pydantic_settings]
     snipcast.feeds: [defusedxml, httpx]
     snipcast.groups: [httpx2, sonosify]
     snipcast.snipd: [mcp]

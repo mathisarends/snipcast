@@ -29,3 +29,11 @@ def test_explicit_config_errors(tmp_path: Path):
     path.write_text('_env_prefix = "OTHER_"')
     with pytest.raises(ValidationError, match="extra_forbidden"):
         Config.load(path)
+
+
+def test_errors_hide_private_feed_urls(tmp_path: Path):
+    path = tmp_path / "custom.toml"
+    path.write_text('[feeds]\nprivate = "feed.example/rss?token=hidden"')
+    with pytest.raises(ValidationError, match="feeds.private") as caught:
+        Config.load(path)
+    assert "hidden" not in str(caught.value)
