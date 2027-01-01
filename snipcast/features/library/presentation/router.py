@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 
 from fastapi import Request, Response
-from fastapi_canon import Inject, Router
+from fastapi_canon import CanonResponse, Inject, Router
 from pydantic import Field, NonNegativeInt, StringConstraints
 
 from snipcast import smapi
@@ -10,7 +10,7 @@ from snipcast.config import Config
 from snipcast.models import Episode
 from snipcast.sync import sync_library
 
-from .errors import sign_in_required, sync_failed, unknown_collection
+from . import errors
 from .schemas import (
     EpisodePage,
     EpisodeSummary,
@@ -20,12 +20,8 @@ from .schemas import (
     SyncResult,
 )
 
-
-class SoapResponse(Response):
-    media_type = "text/xml"
-
-
 router = Router(namespace="snipcast")
+mcp = router.mcp
 XML_CONTENT = {"text/xml": {"schema": {"type": "string"}}}
 
 type Collection = Annotated[str, Field(pattern=r"^(queue|favorites|(show|feed):.+)$")]
@@ -35,8 +31,8 @@ type SearchQuery = Annotated[
 ]
 
 
-@router.mcp.tool(
-    raises=[unknown_collection],
+@mcp.tool(
+    raises=[errors.UNKNOWN_COLLECTION],
     description=(
         "List episodes from the synced Snipd queue, the favorites or one podcast.\n\n"
         "For a podcast, pass its collection from list_shows."
@@ -55,7 +51,7 @@ async def browse_episodes(
     return _episode_page(total, items)
 
 
-@router.mcp.tool(
+@mcp.tool(
     description=(
         "Find synced episodes whose title or podcast name contains every word.\n\n"
         "Lists the newest first. It searches the local library, not all of Snipd."
@@ -68,7 +64,7 @@ async def search_episodes(
     return _episode_page(total, items)
 
 
-@router.mcp.tool(
+@mcp.tool(
     description=(
         "List followed Snipd podcasts, or the configured RSS feeds.\n\n"
         "Pass a returned collection to browse_episodes."
@@ -90,9 +86,9 @@ async def list_shows(
     return ShowPage(total=total, shows=shows)
 
 
-@router.mcp.tool(
+@mcp.tool(
     name="sync_library",
-    raises=[sign_in_required, sync_failed],
+    raises=[errors.SIGN_IN_REQUIRED, errors.SYNC_FAILED],
     description=(
         "Import the latest Snipd library and RSS feeds. This can take a few minutes.\n\n"
         "The server also does this on its own. Podcasts in missing_audio need an RSS\n"
@@ -134,8 +130,7 @@ def _episode_page(total: int, items: list[Item]) -> EpisodePage:
 @router.post(
     "/smapi",
     operation_id="soap",
-    response_model=None,
-    response_class=SoapResponse,
+    response=CanonResponse.stream("text/xml", description="Successful Response"),
     openapi_extra={
         "parameters": [
             {
@@ -149,7 +144,7 @@ def _episode_page(total: int, items: list[Item]) -> EpisodePage:
     },
     responses={500: {"description": "SOAP fault", "content": XML_CONTENT}},
 )
-async def soap(request: Request, catalog: Inject[Catalog]) -> SoapResponse:
+async def soap(request: Request, catalog: Inject[Catalog]) -> Response:
     body = bytearray()
     async for chunk in request.stream():
         body.extend(chunk)
@@ -171,4 +166,4 @@ async def soap(request: Request, catalog: Inject[Catalog]) -> SoapResponse:
             request.headers.get("SOAPAction", ""),
             language=language,
         )
-    return SoapResponse(content=xml, status_code=status)
+    return Response(xml, status_code=status, media_type="text/xml")

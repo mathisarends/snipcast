@@ -9,9 +9,9 @@ from snipcast.config import Config
 from snipcast.models import SignInError
 from snipcast.sync import try_refresh
 
-from .errors import sign_in_failed
+from . import errors
 
-router = Router(namespace="snipcast")
+router = Router(namespace="snipcast", raises=[errors.SIGN_IN_FAILED])
 
 
 @router.get(
@@ -20,7 +20,6 @@ router = Router(namespace="snipcast")
     status_code=303,
     response_model=None,
     response_class=RedirectResponse,
-    raises=[sign_in_failed],
 )
 async def login(request: Request, sign_in: Inject[SignIn]) -> RedirectResponse:
     if request.url.hostname not in {"127.0.0.1", "localhost"}:
@@ -38,7 +37,6 @@ async def login(request: Request, sign_in: Inject[SignIn]) -> RedirectResponse:
     name="finish_login",
     response_model=None,
     response_class=PlainTextResponse,
-    raises=[sign_in_failed],
 )
 async def finish_login(
     sign_in: Inject[SignIn],
