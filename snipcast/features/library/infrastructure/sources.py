@@ -90,7 +90,7 @@ class SourceSnapshots:
             return await snipd_snapshot(snipd, self._http, self._config)
 
     async def rss(self, config: Config) -> Snapshot:
-        return await rss_snapshot(self._http, config)
+        return await _rss_snapshot(self._http, config)
 
 
 class Sources:
@@ -111,6 +111,7 @@ class Sources:
             raise SyncError(_describe(exc)) from exc
 
 
+# smelt: ignore[visibility/prefer-private-symbol] -- Tests import a library through a local MCP session without signing in.
 async def snipd_snapshot(
     api: Snipd, http: httpx.AsyncClient, config: Config
 ) -> Snapshot:
@@ -167,7 +168,7 @@ async def snipd_snapshot(
     return snapshot
 
 
-async def rss_snapshot(http: httpx.AsyncClient, config: Config) -> Snapshot:
+async def _rss_snapshot(http: httpx.AsyncClient, config: Config) -> Snapshot:
     snapshot = Snapshot()
     snapshot.folder(Folder(id="feeds", title="RSS podcasts"), "root")
     for show_id, url in config.feeds.items():

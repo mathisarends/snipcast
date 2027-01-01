@@ -11,24 +11,6 @@ project:
 architecture:
   import_graph: {cycles: [modules]}
   composition_root: [snipcast.server]
-  packages:
-    snipcast:
-      match: snipcast
-      public_symbols:
-        - names:
-            - features.library.infrastructure.auth.Credentials.get_client_info
-            - features.library.infrastructure.auth.Credentials.set_client_info
-          reason: The MCP OAuth provider calls these methods through its token storage protocol.
-        - names: [features.playback.infrastructure.sonos.play_episode]
-          reason: Callers with an existing Sonos speaker client can start an episode at a position.
-        - names: [server.create_app]
-          reason: ASGI hosts and tests build the app with their own configuration.
-        - names: [features.library.infrastructure.feeds.parse_feed]
-          reason: Callers can parse RSS bytes without fetching the feed over HTTP.
-        - names:
-            - features.library.infrastructure.sources.rss_snapshot
-            - features.library.infrastructure.sources.snipd_snapshot
-          reason: Callers can build snapshots with their own clients before writing to the catalog.
   layers:
     models: []
     state: [models]

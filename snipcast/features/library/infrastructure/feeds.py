@@ -14,49 +14,7 @@ from snipcast.features.library.domain.models import Audio, Episode, Show
 _ITUNES = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
 
 
-def _http_url(base: str, value: str | None) -> AnyHttpUrl | None:
-    if not value:
-        return None
-    try:
-        return AnyHttpUrl(urljoin(base, value))
-    except ValidationError:
-        return None
-
-
-def _date(value: str | None) -> datetime | None:
-    if value:
-        try:
-            date = parsedate_to_datetime(value)
-            return (date if date.tzinfo else date.replace(tzinfo=UTC)).astimezone(UTC)
-        except (ValueError, TypeError, OverflowError):
-            pass
-    return None
-
-
-def _seconds(value: str | None) -> int | None:
-    parts = (value or "").strip().split(":")
-    if len(parts) > 3 or not all(p.isascii() and p.isdecimal() for p in parts):
-        return None
-    result = 0
-    for part in parts:
-        result = result * 60 + int(part)
-    return result
-
-
-async def fetch_feed(
-    http: httpx.AsyncClient, show_id: str, url: AnyHttpUrl
-) -> tuple[Show, list[Episode]]:
-    async with http.stream("GET", str(url), follow_redirects=True) as response:
-        response.raise_for_status()
-        body = bytearray()
-        async for chunk in response.aiter_bytes():
-            body.extend(chunk)
-            if len(body) > 32 * 1024 * 1024:
-                raise ValueError(f"RSS feed for {show_id} exceeds 32 MiB")
-    return parse_feed(bytes(body), show_id, str(response.url))
-
-
-def parse_feed(content: bytes, show_id: str, url: str) -> tuple[Show, list[Episode]]:
+def _parse_feed(content: bytes, show_id: str, url: str) -> tuple[Show, list[Episode]]:
     root: Element = fromstring(content)
     channel: Element | None = root.find("channel")
     if channel is None:
@@ -104,6 +62,48 @@ def parse_feed(content: bytes, show_id: str, url: str) -> tuple[Show, list[Episo
             ),
         )
     return show, list(episodes.values())
+
+
+def _http_url(base: str, value: str | None) -> AnyHttpUrl | None:
+    if not value:
+        return None
+    try:
+        return AnyHttpUrl(urljoin(base, value))
+    except ValidationError:
+        return None
+
+
+def _date(value: str | None) -> datetime | None:
+    if value:
+        try:
+            date = parsedate_to_datetime(value)
+            return (date if date.tzinfo else date.replace(tzinfo=UTC)).astimezone(UTC)
+        except (ValueError, TypeError, OverflowError):
+            pass
+    return None
+
+
+def _seconds(value: str | None) -> int | None:
+    parts = (value or "").strip().split(":")
+    if len(parts) > 3 or not all(p.isascii() and p.isdecimal() for p in parts):
+        return None
+    result = 0
+    for part in parts:
+        result = result * 60 + int(part)
+    return result
+
+
+async def fetch_feed(
+    http: httpx.AsyncClient, show_id: str, url: AnyHttpUrl
+) -> tuple[Show, list[Episode]]:
+    async with http.stream("GET", str(url), follow_redirects=True) as response:
+        response.raise_for_status()
+        body = bytearray()
+        async for chunk in response.aiter_bytes():
+            body.extend(chunk)
+            if len(body) > 32 * 1024 * 1024:
+                raise ValueError(f"RSS feed for {show_id} exceeds 32 MiB")
+    return _parse_feed(bytes(body), show_id, str(response.url))
 
 
 def match_episode(episode: Episode, feed: list[Episode]) -> Episode:

@@ -51,6 +51,7 @@ def main() -> None:
     )
 
 
+# smelt: ignore[visibility/prefer-private-symbol] -- ASGI hosts and tests build the app with their own configuration.
 def create_app(config: Config) -> FastAPI:
     settings = Provider(scope=Scope.APP)
     settings.provide(lambda: config, provides=Config)
