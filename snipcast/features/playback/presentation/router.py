@@ -10,7 +10,7 @@ from snipcast.groups import open_groups
 from snipcast.models import PlaybackStatus, PlayerStatus, Room
 from snipcast.playback import PlaybackService, select_output
 
-from .errors import playback_failed, sonos_unavailable, unknown_episode, unknown_session
+from . import errors
 from .schemas import (
     Manifest,
     OutputSelection,
@@ -22,6 +22,8 @@ from .schemas import (
 )
 
 router = Router(namespace="snipcast")
+mcp = router.mcp
+_PLAYER_ERRORS = (errors.PLAYBACK_FAILED, errors.SONOS_UNAVAILABLE)
 
 
 type OutputName = Annotated[str, Field(pattern=r"^(local|sonos:.+|sonos-ip:.+)$")]
@@ -29,13 +31,15 @@ type RoomName = Annotated[str, StringConstraints(strip_whitespace=True, min_leng
 type Speed = Annotated[float, Field(ge=0.5, le=3)]
 
 
-@router.get("/speakers", operation_id="speakers", raises=[sonos_unavailable])
+@router.get("/speakers", operation_id="speakers", raises=[errors.SONOS_UNAVAILABLE])
 async def speakers() -> list[Room]:
     async with open_groups() as groups:
         return groups.rooms()
 
 
-@router.get("/playback", operation_id="list_playback", raises=[sonos_unavailable])
+@router.get(
+    "/playback", operation_id="list_playback", raises=[errors.SONOS_UNAVAILABLE]
+)
 async def list_playback(playback: Inject[PlaybackService]) -> list[PlaybackStatus]:
     return await playback.sessions()
 
@@ -43,7 +47,7 @@ async def list_playback(playback: Inject[PlaybackService]) -> list[PlaybackStatu
 @router.put(
     "/playback/{session_id}/outputs",
     operation_id="set_outputs",
-    raises=[unknown_session, playback_failed, sonos_unavailable],
+    raises=[errors.UNKNOWN_SESSION, *_PLAYER_ERRORS],
 )
 async def set_outputs(
     session_id: str, selection: OutputSelection, playback: Inject[PlaybackService]
@@ -54,7 +58,7 @@ async def set_outputs(
 @router.patch(
     "/playback/{session_id}",
     operation_id="set_playback_state",
-    raises=[unknown_session, playback_failed, sonos_unavailable],
+    raises=[errors.UNKNOWN_SESSION, *_PLAYER_ERRORS],
 )
 async def set_playback_state(
     session_id: str, change: StateChange, playback: Inject[PlaybackService]
@@ -76,8 +80,8 @@ async def time_played(
     return PlaybackReportResponse(reports=ReportingPreferences())
 
 
-@router.mcp.tool(
-    raises=[sonos_unavailable],
+@mcp.tool(
+    raises=[errors.SONOS_UNAVAILABLE],
     description="Discover the names of visible Sonos rooms on the local network.",
 )
 async def list_rooms() -> list[str]:
@@ -85,9 +89,9 @@ async def list_rooms() -> list[str]:
         return [room.name for room in groups.rooms()]
 
 
-@router.mcp.tool(
+@mcp.tool(
     name="play_episode",
-    raises=[unknown_episode, playback_failed, sonos_unavailable],
+    raises=[errors.UNKNOWN_EPISODE, *_PLAYER_ERRORS],
     description=(
         "Play a library episode, resuming unless from_start is true.\n\n"
         "Choose a Sonos room or an output: local on the server, sonos:NAME or\n"
@@ -112,8 +116,8 @@ async def start_episode(
     return f"Playing {title} on {target}."
 
 
-@router.mcp.tool(
-    raises=[playback_failed, sonos_unavailable],
+@mcp.tool(
+    raises=_PLAYER_ERRORS,
     description=(
         "Show what an output is doing: state, episode, position, speed and volume.\n\n"
         "Omit output to use the configured default_output. The episode is null if\n"
@@ -129,8 +133,8 @@ async def get_playback(
     return await playback.status(target)
 
 
-@router.mcp.tool(
-    raises=[unknown_episode, playback_failed, sonos_unavailable],
+@mcp.tool(
+    raises=[errors.UNKNOWN_EPISODE, *_PLAYER_ERRORS],
     description=(
         "Continue the paused episode on an output, or its last episode if it stopped.\n\n"
         "Omit output to use the configured default_output."
@@ -146,8 +150,8 @@ async def resume_output(
     return f"Playing {title} on {target}."
 
 
-@router.mcp.tool(
-    raises=[playback_failed, sonos_unavailable],
+@mcp.tool(
+    raises=_PLAYER_ERRORS,
     description=(
         "Jump within the current episode.\n\n"
         "Pass either position_seconds from the start of the episode, or delta_seconds\n"
@@ -168,8 +172,8 @@ async def seek(
     return await playback.seek(target, to_ms=to_ms, by_ms=by_ms)
 
 
-@router.mcp.tool(
-    raises=[playback_failed, sonos_unavailable],
+@mcp.tool(
+    raises=_PLAYER_ERRORS,
     description=(
         "Change the volume and return the new level from 0 to 100.\n\n"
         "Pass either level or a relative delta. A Sonos change applies to the whole\n"
@@ -188,8 +192,8 @@ async def set_volume(
     return await playback.set_volume(target, level=level, delta=delta)
 
 
-@router.mcp.tool(
-    raises=[playback_failed, sonos_unavailable],
+@mcp.tool(
+    raises=_PLAYER_ERRORS,
     description=(
         "Change the speed of the current episode, keeping its pitch.\n\n"
         "Works on local. Sonos plays at normal speed only. Omit output to use the\n"
@@ -207,8 +211,8 @@ async def set_speed(
     return await playback.set_speed(target, speed)
 
 
-@router.mcp.tool(
-    raises=[playback_failed, sonos_unavailable],
+@mcp.tool(
+    raises=_PLAYER_ERRORS,
     description="Continue the current episode on another output. Use local or sonos:NAME for each.",
 )
 async def switch_output(
@@ -218,8 +222,8 @@ async def switch_output(
     return f"Playing {title} on {destination}."
 
 
-@router.mcp.tool(
-    raises=[playback_failed, sonos_unavailable],
+@mcp.tool(
+    raises=_PLAYER_ERRORS,
     description=(
         "Play the current Sonos episode in exactly these rooms, in sync.\n\n"
         "Pass the full set of room names from list_rooms. Rooms left out stop playing.\n"
@@ -237,8 +241,8 @@ async def set_rooms(
     return await playback.set_rooms(rooms, playing_in=playing_in)
 
 
-@router.mcp.tool(
-    raises=[playback_failed, sonos_unavailable],
+@mcp.tool(
+    raises=_PLAYER_ERRORS,
     description=(
         "Pause direct playback on local or sonos:NAME and save the episode position.\n\n"
         "Omit output to use the configured default_output."

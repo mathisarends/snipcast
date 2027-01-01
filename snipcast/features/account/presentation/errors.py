@@ -1,5 +1,5 @@
-from fastapi_canon import Error
+from fastapi_canon.error import Conflict
 
 from snipcast.models import SignInError
 
-sign_in_failed = Error(error=SignInError, status=409, code="sign_in_failed", detail=str)
+SIGN_IN_FAILED = Conflict(SignInError, code="sign_in_failed", detail=str)

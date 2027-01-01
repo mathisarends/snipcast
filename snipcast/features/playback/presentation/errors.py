@@ -1,23 +1,19 @@
-from fastapi_canon import Error
+from fastapi_canon.error import Conflict, NotFound, Unavailable
 
 from snipcast.catalog import UnknownItemError
 from snipcast.models import PlaybackError, SonosUnavailableError, UnknownSessionError
 
-unknown_episode = Error(
-    error=UnknownItemError,
-    status=404,
+UNKNOWN_EPISODE = NotFound(
+    UnknownItemError,
     code="unknown_episode",
     detail="Unknown episode ID. Choose one from browse_episodes.",
 )
-playback_failed = Error(
-    error=PlaybackError, status=409, code="playback_failed", detail=str
-)
-unknown_session = Error(
-    error=UnknownSessionError,
-    status=404,
+PLAYBACK_FAILED = Conflict(PlaybackError, code="playback_failed", detail=str)
+UNKNOWN_SESSION = NotFound(
+    UnknownSessionError,
     code="unknown_session",
     detail="Unknown Sonos playback session.",
 )
-sonos_unavailable = Error(
-    error=SonosUnavailableError, status=503, code="sonos_unavailable", detail=str
+SONOS_UNAVAILABLE = Unavailable(
+    SonosUnavailableError, code="sonos_unavailable", detail=str
 )

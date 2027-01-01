@@ -5,6 +5,7 @@ roots = ["."]
 features = ["snipcast.features"]
 select = ["ALL"]
 fail-on = "note"
+require-complete = true
 
 [checks.errors]
 roots = ["."]

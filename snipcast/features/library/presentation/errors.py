@@ -1,17 +1,15 @@
-from fastapi_canon import Error
+from fastapi_canon.error import Conflict, NotFound, Unavailable
 
 from snipcast.catalog import UnknownItemError
 from snipcast.models import SignInRequiredError, SyncError
 
-unknown_collection = Error(
-    error=UnknownItemError,
-    status=404,
+UNKNOWN_COLLECTION = NotFound(
+    UnknownItemError,
     code="unknown_collection",
     detail="Unknown collection. Choose one from list_shows.",
 )
-sign_in_required = Error(
-    error=SignInRequiredError,
-    status=409,
+SIGN_IN_REQUIRED = Conflict(
+    SignInRequiredError,
     code="sign_in_required",
     detail=(
         "Open /login on the Snipcast server in a browser to connect Snipd, "
@@ -19,4 +17,4 @@ sign_in_required = Error(
         "snipcast.toml."
     ),
 )
-sync_failed = Error(error=SyncError, status=503, code="sync_failed", detail=str)
+SYNC_FAILED = Unavailable(SyncError, code="sync_failed", detail=str)
