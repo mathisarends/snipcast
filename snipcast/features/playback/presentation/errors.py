@@ -1,7 +1,11 @@
 from fastapi_canon.error import Conflict, NotFound, Unavailable
 
-from snipcast.catalog import UnknownItemError
-from snipcast.models import PlaybackError, SonosUnavailableError, UnknownSessionError
+from snipcast.features.playback.domain.errors import (
+    PlaybackError,
+    SonosUnavailableError,
+    UnknownSessionError,
+)
+from snipcast.storage.catalog import UnknownItemError
 
 UNKNOWN_EPISODE = NotFound(
     UnknownItemError,

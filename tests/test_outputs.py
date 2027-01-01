@@ -7,10 +7,12 @@ import pytest
 from sonosify import SonosController, SpeakerClient
 from sonosify.models import PositionInfo, TransportInfo
 
-from snipcast.catalog import Catalog, Snapshot
-from snipcast.local import LocalOutput
-from snipcast.models import Audio, Episode
-from snipcast.playback import PlaybackService
+from snipcast.features.library.domain import Episode, Snapshot
+from snipcast.features.library.domain.models import Audio
+from snipcast.features.playback.application.service import PlaybackService
+from snipcast.features.playback.infrastructure.local import LocalOutput
+from snipcast.features.playback.infrastructure.outputs import Outputs
+from snipcast.storage.catalog import Catalog
 
 URL = "https://example.org/episode.mp3"
 
@@ -40,7 +42,7 @@ async def test_switch_confirms_the_destination_before_pausing(
     )
     monkeypatch.setattr(SonosController, "speaker", AsyncMock(return_value=speaker))
 
-    playback = PlaybackService(catalog)
+    playback = PlaybackService(catalog, Outputs())
     await playback.play("ep:pilot", "local")
     local_player.play.assert_awaited_once_with(URL, "Pilot", 42000, speed=1.0)
     with pytest.raises(ValueError, match="same output"):

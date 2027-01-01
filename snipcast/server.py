@@ -8,14 +8,13 @@ from fastapi_canon import Application, ErrorOptions
 from fastapi_canon.integrations.mcp import Mcp
 
 from .config import Config
-from .features.account.feature import feature as account
 from .features.library.feature import feature as library
 from .features.library.presentation.background import background
 from .features.playback.feature import feature as playback
 
 application = Application(
     "Snipcast",
-    features=[account, library, playback],
+    features=[library, playback],
     integrations=[Mcp(stateless_http=True)],
     errors=ErrorOptions(
         include_validation_errors=False,

@@ -7,9 +7,9 @@ from mcp.server.mcpserver import MCPServer
 from mcp.shared.auth import OAuthToken
 from mcp.types import CallToolResult, TextContent
 
-from snipcast.auth import Credentials, session
-from snipcast.models import SignInRequiredError
-from snipcast.snipd import Page, Snipd
+from snipcast.features.library.domain.errors import SignInRequiredError
+from snipcast.features.library.infrastructure.auth import Credentials, session
+from snipcast.features.library.infrastructure.snipd import Page, Snipd
 
 
 async def test_queue_pages_over_mcp_without_ai_enrichment():

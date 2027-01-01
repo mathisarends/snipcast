@@ -11,14 +11,19 @@ from pathlib import Path
 
 from pydantic import JsonValue
 
-from .models import PlaybackError, PlayerNotRunningError, PlayerState
+from snipcast.features.playback.application.ports import PlaybackOutput
+from snipcast.features.playback.domain.errors import (
+    PlaybackError,
+    PlayerNotRunningError,
+)
+from snipcast.features.playback.domain.models import PlayerState
 
 _START_TIMEOUT_SECONDS = 8
 _CONNECT_RETRY_SECONDS = 0.05
 _MS_PER_SECOND = 1000
 
 
-class LocalOutput:
+class LocalOutput(PlaybackOutput):
     identity = "local"
 
     def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):

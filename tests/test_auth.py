@@ -15,10 +15,11 @@ from fastapi_canon.testing import running
 from filelock import FileLock
 from mcp.shared.auth import OAuthToken
 
-from snipcast import auth, sync
-from snipcast.auth import Credentials, session
 from snipcast.config import Config
-from snipcast.models import SignInRequiredError
+from snipcast.features.library.application.service import LibrarySync
+from snipcast.features.library.domain.errors import SignInRequiredError
+from snipcast.features.library.infrastructure import auth
+from snipcast.features.library.infrastructure.auth import Credentials, session
 from snipcast.server import create_app
 
 CALLBACK = "http://127.0.0.1:8765/login/callback"
@@ -122,8 +123,8 @@ def snipd(monkeypatch: pytest.MonkeyPatch) -> SnipdAccount:
 
 @pytest.fixture
 def imported(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
-    sync_library = AsyncMock(spec=sync.sync_library)
-    monkeypatch.setattr(sync, "sync_library", sync_library)
+    sync_library = AsyncMock(spec=LibrarySync.sync_library)
+    monkeypatch.setattr(LibrarySync, "sync_library", sync_library)
     return sync_library
 
 

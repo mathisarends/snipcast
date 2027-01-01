@@ -21,7 +21,7 @@ from mcp.shared.auth import (
 )
 from pydantic import AnyUrl, BaseModel
 
-from .models import SignInError, SignInRequiredError
+from snipcast.features.library.domain.errors import SignInError, SignInRequiredError
 
 _LOGIN_TIMEOUT_SECONDS = 300
 ENDPOINT = "https://mcp.snipd.com/mcp"

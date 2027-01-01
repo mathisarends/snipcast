@@ -3,7 +3,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from pydantic.alias_generators import to_camel
 
-from snipcast.models import PlaybackState, PlayedItem
+from snipcast.features.playback.domain.models import PlaybackState, PlayedItem
 
 
 class OutputSelection(BaseModel):

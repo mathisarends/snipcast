@@ -3,8 +3,8 @@ from unittest.mock import AsyncMock
 import pytest
 from sonosify import SpeakerClient
 
-from snipcast.feeds import match_episode, parse_feed
-from snipcast.playback import play_episode
+from snipcast.features.library.infrastructure.feeds import match_episode, parse_feed
+from snipcast.features.playback.infrastructure.sonos import play_episode
 
 RSS = b"""<rss><channel><title>Engineering</title>
 <item><title>A &amp; B</title><guid>stable</guid>

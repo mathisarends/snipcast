@@ -15,15 +15,21 @@ from mcp.server.mcpserver import MCPServer
 from mcp.shared.auth import OAuthToken
 from pydantic import AnyHttpUrl
 
-from snipcast import sync
-from snipcast.auth import Credentials
-from snipcast.catalog import Catalog
 from snipcast.config import Config
-from snipcast.models import SignInRequiredError, SyncError
+from snipcast.features.library.application.service import LibrarySync
+from snipcast.features.library.domain import Episode
+from snipcast.features.library.domain.errors import SignInRequiredError, SyncError
+from snipcast.features.library.infrastructure import sources
+from snipcast.features.library.infrastructure.auth import Credentials
+from snipcast.features.library.infrastructure.sources import Sources
 from snipcast.server import create_app
-from snipcast.sync import sync_library
+from snipcast.storage.catalog import Catalog
 
 FEED = "https://lab.example/feed"
+
+
+async def sync_library(catalog: Catalog, config: Config) -> list[Episode]:
+    return await LibrarySync(catalog, config, Sources(config)).sync_library()
 
 
 async def test_concurrent_sync_preserves_existing_snapshot(tmp_path: Path):
@@ -39,7 +45,7 @@ def test_service_without_credentials_browses_offline(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     refresh_library = AsyncMock()
-    monkeypatch.setattr(sync, "sync_library", refresh_library)
+    monkeypatch.setattr(LibrarySync, "sync_library", refresh_library)
     with TestClient(create_app(Config(data_dir=tmp_path))) as client:
         assert client.get("/manifest").status_code == 200
     refresh_library.assert_not_awaited()
@@ -51,7 +57,7 @@ async def test_server_refreshes_at_startup_and_cancels_at_shutdown(
     await Credentials(tmp_path).set_tokens(OAuthToken(access_token="token"))
     started, cancelled = asyncio.Event(), asyncio.Event()
 
-    async def refresh_until_cancelled(catalog: Catalog, config: Config) -> None:
+    async def refresh_until_cancelled(self: LibrarySync) -> None:
         started.set()
         try:
             await asyncio.Event().wait()
@@ -59,7 +65,7 @@ async def test_server_refreshes_at_startup_and_cancels_at_shutdown(
             cancelled.set()
             raise
 
-    monkeypatch.setattr(sync, "sync_library", refresh_until_cancelled)
+    monkeypatch.setattr(LibrarySync, "sync_library", refresh_until_cancelled)
     async with (
         asyncio.timeout(4),
         running(create_app(Config(data_dir=tmp_path))),
@@ -73,7 +79,7 @@ async def test_server_without_refresh_interval_never_refreshes(
 ):
     await Credentials(tmp_path).set_tokens(OAuthToken(access_token="token"))
     refresh_library = AsyncMock()
-    monkeypatch.setattr(sync, "sync_library", refresh_library)
+    monkeypatch.setattr(LibrarySync, "sync_library", refresh_library)
     app = create_app(Config(data_dir=tmp_path, refresh_minutes=0))
     async with running(app) as services:
         catalog = await services.get(Catalog)
@@ -93,7 +99,7 @@ def feeds(monkeypatch: pytest.MonkeyPatch) -> dict[str, httpx.Response]:
     }
     transport = httpx.MockTransport(lambda request: responses[str(request.url)])
     client = functools.partial(httpx.AsyncClient, transport=transport)
-    monkeypatch.setattr(sync.httpx, "AsyncClient", client)
+    monkeypatch.setattr(sources.httpx, "AsyncClient", client)
     return responses
 
 
@@ -128,7 +134,7 @@ async def test_only_unmapped_feeds_are_listed_beside_the_snipd_library(
         async with Client(server) as client:
             yield client.session
 
-    monkeypatch.setattr(sync, "session", account)
+    monkeypatch.setattr(sources, "session", account)
     await Credentials(tmp_path).set_tokens(OAuthToken(access_token="token"))
     catalog = await Catalog.open(tmp_path)
     urls = {"mapped": AnyHttpUrl(FEED), "lab": AnyHttpUrl(FEED)}

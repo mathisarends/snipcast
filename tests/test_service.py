@@ -9,14 +9,14 @@ from mcp import Client
 from mcp.server.mcpserver import MCPServer
 from sonosify import SpeakerClient
 
-from snipcast.catalog import Catalog
 from snipcast.config import Config
-from snipcast.models import Episode
-from snipcast.playback import play_episode
+from snipcast.features.library.domain import Episode
+from snipcast.features.library.infrastructure.snipd import Snipd
+from snipcast.features.library.infrastructure.sources import snipd_snapshot
+from snipcast.features.library.presentation.smapi import SOAP, SONOS
+from snipcast.features.playback.infrastructure.sonos import play_episode
 from snipcast.server import create_app
-from snipcast.smapi import SOAP, SONOS
-from snipcast.snipd import Snipd
-from snipcast.sync import snipd_snapshot
+from snipcast.storage.catalog import Catalog
 
 
 def test_sonos_http_contract(tmp_path: Path):

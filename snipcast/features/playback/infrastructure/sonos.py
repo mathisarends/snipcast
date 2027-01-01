@@ -12,7 +12,13 @@ from sonosify import (
     TransportState,
 )
 
-from .models import Episode, PlaybackError, PlayerState, SonosUnavailableError
+from snipcast.features.library.domain import Episode
+from snipcast.features.playback.application.ports import PlaybackOutput
+from snipcast.features.playback.domain.errors import (
+    PlaybackError,
+    SonosUnavailableError,
+)
+from snipcast.features.playback.domain.models import PlayerState, require_audio_url
 
 _PLAYBACK_TIMEOUT_SECONDS = 12
 _POLL_INTERVAL_SECONDS = 0.2
@@ -22,7 +28,7 @@ async def play_episode(
     speaker: SpeakerClient, episode: Episode, offset_ms: int
 ) -> None:
     await _start(
-        speaker, episode.require_audio_url(), episode.title, offset_ms=offset_ms
+        speaker, require_audio_url(episode), episode.title, offset_ms=offset_ms
     )
 
 
@@ -55,7 +61,7 @@ def _require_normal_speed(speed: float) -> None:
         )
 
 
-class SonosOutput:
+class SonosOutput(PlaybackOutput):
     def __init__(self, speaker: SpeakerClient, identity: str) -> None:
         self.speaker = speaker
         self.identity = identity

@@ -16,53 +16,63 @@ architecture:
     snipcast:
       match: snipcast
       public_symbols:
-        - names: [auth.Credentials.get_client_info, auth.Credentials.set_client_info]
+        - names:
+            - features.library.infrastructure.auth.Credentials.get_client_info
+            - features.library.infrastructure.auth.Credentials.set_client_info
           reason: The MCP OAuth provider calls these methods through its token storage protocol.
+        - names: [features.playback.infrastructure.sonos.play_episode]
+          reason: Callers with an existing Sonos speaker client can start an episode at a position.
         - names: [server.create_app]
           reason: ASGI hosts and tests build the app with their own configuration.
-        - names: [feeds.parse_feed]
+        - names: [features.library.infrastructure.feeds.parse_feed]
           reason: Callers can parse RSS bytes without fetching the feed over HTTP.
-        - names: [sync.rss_snapshot, sync.snipd_snapshot]
+        - names:
+            - features.library.infrastructure.sources.rss_snapshot
+            - features.library.infrastructure.sources.snipd_snapshot
           reason: Callers can build snapshots with their own clients before writing to the catalog.
   layers:
     models: []
-    adapters: [models]
-    services: [models, adapters]
-    endpoints: [models, adapters, services]
+    state: [models]
+    services: [models, state]
+    adapters: [models, state, services]
+    endpoints: [models, state, services]
+    wiring: [models, state, services, adapters, endpoints]
   third_party:
     snipcast.server: [dishka, fastapi, fastapi_canon, uvicorn]
     models: [pydantic]
+    snipcast.config: [fastapi_canon, platformdirs, pydantic, pydantic_settings]
+    snipcast.storage.catalog: [aiosqlite]
+    services: [filelock]
     adapters: [pydantic]
-    snipcast.auth: [filelock, httpx2, mcp]
-    snipcast.catalog: [aiosqlite]
-    snipcast.config: [fastapi_canon, platformdirs, pydantic_settings]
-    snipcast.feeds: [defusedxml, httpx]
-    snipcast.groups: [httpx2, sonosify]
-    snipcast.snipd: [mcp]
-    snipcast.sonos: [sonosify]
-    services: [filelock, pydantic]
-    snipcast.smapi: [defusedxml]
-    snipcast.sync: [httpx, httpx2, mcp]
+    snipcast.features.library.infrastructure.auth: [filelock, httpx2, mcp]
+    snipcast.features.library.infrastructure.feeds: [defusedxml, httpx]
+    snipcast.features.library.infrastructure.snipd: [mcp]
+    snipcast.features.library.infrastructure.sources: [httpx, httpx2, mcp]
+    snipcast.features.playback.infrastructure.groups: [httpx2, sonosify]
+    snipcast.features.playback.infrastructure.sonos: [sonosify]
     endpoints: [fastapi_canon, pydantic]
-    snipcast.features.account.infrastructure.provider: [dishka]
-    snipcast.features.account.presentation.router: [fastapi, starlette]
-    snipcast.features.library.infrastructure.provider: [dishka]
-    snipcast.features.playback.infrastructure.provider: [dishka]
+    snipcast.features.library.presentation.routers.library: [fastapi]
+    snipcast.features.library.presentation.routers.login: [fastapi, starlette]
+    snipcast.features.library.presentation.smapi: [defusedxml]
     snipcast.features.playback.presentation.router: [fastapi]
-    snipcast.features.library.presentation.router: [fastapi]
+    wiring: [dishka, fastapi_canon]
   layer_modules:
-    models: [snipcast.models]
+    models: [snipcast.features]
+    state: [snipcast.config, snipcast.storage]
+    services:
+      - snipcast.features.library.application
+      - snipcast.features.playback.application
     adapters:
-      - snipcast.auth
-      - snipcast.catalog
-      - snipcast.config
-      - snipcast.feeds
-      - snipcast.groups
-      - snipcast.local
-      - snipcast.snipd
-      - snipcast.sonos
-    services: [snipcast.playback, snipcast.smapi, snipcast.sync]
-    endpoints: [snipcast.features]
+      - snipcast.features.library.infrastructure
+      - snipcast.features.playback.infrastructure
+    endpoints:
+      - snipcast.features.library.presentation
+      - snipcast.features.playback.presentation
+    wiring:
+      - snipcast.features.library.feature
+      - snipcast.features.library.infrastructure.provider
+      - snipcast.features.playback.feature
+      - snipcast.features.playback.infrastructure.provider
 
 docs:
   allow: [README.md]

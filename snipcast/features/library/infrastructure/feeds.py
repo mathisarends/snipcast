@@ -9,7 +9,7 @@ import httpx
 from defusedxml.ElementTree import fromstring
 from pydantic import AnyHttpUrl, ValidationError
 
-from .models import Audio, Episode, Show
+from snipcast.features.library.domain.models import Audio, Episode, Show
 
 _ITUNES = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
 
