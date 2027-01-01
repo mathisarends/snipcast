@@ -31,11 +31,11 @@ _DEVICE_ERRORS = (SonosifyError, OSError, httpx2.HTTPError, ParseError)
 
 
 @asynccontextmanager
-async def open_groups() -> AsyncGenerator[_Groups]:
+async def open_groups() -> AsyncGenerator[Groups]:
     try:
         async with SonosController() as controller:
             system = await controller.discover()
-            yield _Groups(controller, system)
+            yield Groups(controller, system)
     except _DEVICE_ERRORS as exc:
         raise SonosUnavailableError("Could not reach or control Sonos.") from exc
 
@@ -45,7 +45,7 @@ class _GroupResult(NamedTuple):
     status: PlaybackStatus
 
 
-class _Groups:
+class Groups:
     def __init__(self, controller: SonosController, system: SonosSystem) -> None:
         self._controller = controller
         self._system = system

@@ -65,11 +65,10 @@ architecture:
     endpoints: [snipcast.features]
 
 docs:
-  allow: [README.md, "docs/*.md"]
-  markdown: [README.md, "docs/*.md"]
+  allow: [README.md]
+  markdown: [README.md]
   prose_budgets:
     README.md: 800
-    "docs/*.md": 450
 
 style:
   discriminator_name: type

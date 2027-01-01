@@ -334,6 +334,51 @@ async def test_sessions_are_independent_and_expire_on_replay(
     assert home.hall.state == "PLAYING"
 
 
+async def test_set_rooms_groups_moves_and_ungroups(
+    remote: httpx.AsyncClient, home: Household, tmp_path: Path
+):
+    catalog = await Catalog.open(tmp_path)
+    playback = PlaybackService(catalog)
+    grouped = await playback.set_rooms(["Hall", "Kitchen"])
+    assert grouped.outputs == ["Hall", "Kitchen"]
+    assert home.commands == [("Kitchen", "SetAVTransportURI")]
+    moved = await playback.set_rooms(["Kitchen"], playing_in="kitchen")
+    assert moved.outputs == ["Kitchen"]
+    assert moved.position_ms == 1397000
+    assert (home.hall.state, home.kitchen.state) == ("PAUSED_PLAYBACK", "PLAYING")
+    episode = await catalog.get("ep:pilot")
+    assert isinstance(episode, Episode) and episode.position_ms == 1397000
+
+
+async def test_set_rooms_prefers_the_playing_episode(
+    remote: httpx.AsyncClient, home: Household, tmp_path: Path
+):
+    playback = PlaybackService(await Catalog.open(tmp_path))
+    await playback.play("ep:pilot", "sonos:Den")
+    home.commands.clear()
+    with pytest.raises(
+        PlaybackError, match="playing_in: Den, Hall|playing_in: Hall, Den"
+    ):
+        await playback.set_rooms(["Hall", "Kitchen"])
+    assert home.commands == []
+    home.den.state = "PAUSED_PLAYBACK"
+    grouped = await playback.set_rooms(["Hall", "Kitchen"])
+    assert grouped.outputs == ["Hall", "Kitchen"]
+    assert home.den.leader == home.den.uid
+
+
+async def test_set_rooms_needs_an_active_episode(
+    remote: httpx.AsyncClient, home: Household, tmp_path: Path
+):
+    playback = PlaybackService(await Catalog.open(tmp_path))
+    with pytest.raises(PlaybackError, match="active in Den"):
+        await playback.set_rooms(["Den", "Kitchen"], playing_in="Den")
+    home.hall.state = "STOPPED"
+    with pytest.raises(PlaybackError, match="Start an episode"):
+        await playback.set_rooms(["Hall", "Kitchen"])
+    assert home.commands == []
+
+
 async def test_direct_controls_reach_the_group_coordinator(
     remote: httpx.AsyncClient, home: Household, tmp_path: Path
 ):

@@ -6,7 +6,7 @@ from typing import NamedTuple, Protocol
 from filelock import AsyncFileLock
 
 from .catalog import Catalog
-from .groups import open_groups
+from .groups import Groups, open_groups
 from .local import open_local_output
 from .models import (
     Episode,
@@ -191,14 +191,7 @@ class PlaybackService:
             if not sonos:
                 return []
             async with open_groups() as groups:
-                active = []
-                for session in sonos:
-                    try:
-                        status = await groups.status(session)
-                    except PlaybackError:
-                        continue
-                    active.append(status)
-                return active
+                return await _active(groups, sonos)
 
     async def set_outputs(self, session_id: str, outputs: list[str]) -> PlaybackStatus:
         async with self._lock:
@@ -207,10 +200,21 @@ class PlaybackService:
             occupied = {s.output for s in sessions}
             async with open_groups() as groups:
                 target, status = await groups.set_outputs(session, outputs, occupied)
-            if target != session.output:
-                await self._catalog.move_session(session, target)
-            await self._save(session.episode, status.position_ms)
-            return status
+            return await self._regrouped(session, target, status)
+
+    async def set_rooms(
+        self, rooms: list[str], *, playing_in: str | None = None
+    ) -> PlaybackStatus:
+        async with self._lock:
+            sessions = await self._catalog.sessions()
+            sonos = [s for s in sessions if s.output.startswith("sonos:")]
+            occupied = {s.output for s in sessions}
+            async with open_groups() as groups:
+                active = await _active(groups, sonos)
+                chosen = _choose_group(active, playing_in)
+                session = {s.id: s for s in sonos}[chosen.id]
+                target, status = await groups.set_outputs(session, rooms, occupied)
+            return await self._regrouped(session, target, status)
 
     async def set_state(self, session_id: str, state: PlaybackState) -> PlaybackStatus:
         async with self._lock:
@@ -220,6 +224,14 @@ class PlaybackService:
                 status = await groups.set_state(session, state)
             await self._save(session.episode, status.position_ms)
             return status
+
+    async def _regrouped(
+        self, session: PlaybackSession, target: str, status: PlaybackStatus
+    ) -> PlaybackStatus:
+        if target != session.output:
+            await self._catalog.move_session(session, target)
+        await self._save(session.episode, status.position_ms)
+        return status
 
     async def _status(self, output: PlaybackOutput, target: str) -> PlayerStatus:
         state = await output.state()
@@ -286,3 +298,35 @@ def _sonos_session(sessions: list[PlaybackSession], session_id: str) -> Playback
         if session.id == session_id and session.output.startswith("sonos:"):
             return session
     raise UnknownSessionError(session_id)
+
+
+async def _active(
+    groups: Groups, sessions: list[PlaybackSession]
+) -> list[PlaybackStatus]:
+    active = []
+    for session in sessions:
+        try:
+            status = await groups.status(session)
+        except PlaybackError:
+            continue
+        active.append(status)
+    return active
+
+
+def _choose_group(
+    active: list[PlaybackStatus], playing_in: str | None
+) -> PlaybackStatus:
+    if playing_in is not None:
+        wanted = playing_in.casefold()
+        for status in active:
+            if any(room.casefold() == wanted for room in status.outputs):
+                return status
+        raise PlaybackError(f"No Snipcast episode is active in {playing_in}.")
+    if not active:
+        raise PlaybackError("Start an episode in a Sonos room with Snipcast first.")
+    playing = [s for s in active if s.state == PlaybackState.PLAYING]
+    candidates = playing or active
+    if len(candidates) > 1:
+        rooms = ", ".join(status.outputs[0] for status in candidates)
+        raise PlaybackError(f"Several episodes are active. Set playing_in: {rooms}.")
+    return candidates[0]

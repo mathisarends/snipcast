@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 884 686" width="884" height="686" role="img" aria-labelledby="t d" font-family="system-ui,-apple-system,'Segoe UI',sans-serif">
+<title id="t">Snipcast, a multi-room podcast player for Sonos</title>
+<desc id="d">A floor plan with an episode playing in the living room and kitchen, a player and a library, each labeled with its tools.</desc>
+<style>
+svg{--ink:#1b1f27;--mut:#5b6472;--fur:#b9c0cb;--acc:#1b54d9}
+@media (prefers-color-scheme:dark){svg{--ink:#e8ebf1;--mut:#9ba4b3;--fur:#4d5563;--acc:#82a8ff}}
+text{font-size:14px}.r{font-size:16px;font-weight:600;fill:var(--ink)}.g{font-size:14px;font-weight:400;fill:var(--mut)}
+.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;fill:var(--acc)}
+.wall,.win,.f,.ring,.move,.lead,.bar,.rule,.idle,.ink-l{fill:none}.wall{stroke:var(--ink);stroke-width:8}.thin{stroke-width:6}.win{stroke:var(--ink);stroke-width:1.5}
+.f{stroke:var(--fur);stroke-width:1.5;stroke-linejoin:round}.tint{fill:var(--acc);opacity:.07}.ring{stroke:var(--acc);stroke-width:1.5}.acc{fill:var(--acc)}.idle{stroke:var(--ink);stroke-width:2}
+.move{stroke:var(--acc);stroke-width:2;stroke-dasharray:6 5}.lead{stroke:var(--mut)}.ink{fill:var(--ink)}.ink-l{stroke:var(--ink);stroke-width:2;stroke-linecap:round}
+.bar{stroke:var(--fur);stroke-width:3;stroke-linecap:round}.on{stroke:var(--acc)}.rule{stroke:var(--fur)}
+</style>
+<clipPath id="open"><path d="M8 8H592V236H8Z"/></clipPath><g clip-path="url(#open)"><path class="tint" d="M8 8H592V236H8Z"/>
+<circle class="ring" cx="172" cy="217" r="26" opacity="0.8"/>
+<circle class="ring" cx="172" cy="217" r="48" opacity="0.5"/>
+<circle class="ring" cx="172" cy="217" r="70" opacity="0.3"/>
+<circle class="ring" cx="172" cy="217" r="92" opacity="0.15"/>
+<circle class="ring" cx="566" cy="27" r="26" opacity="0.8"/>
+<circle class="ring" cx="566" cy="27" r="48" opacity="0.5"/>
+<circle class="ring" cx="566" cy="27" r="70" opacity="0.3"/>
+<circle class="ring" cx="566" cy="27" r="92" opacity="0.15"/>
+</g>
+<g class="f"><rect x="22" y="76" width="44" height="100" rx="7"/><path d="M34 76V176M34 126H66"/><rect x="92" y="100" width="34" height="52" rx="3"/><path d="M112 203H232V236"/><path d="M112 203V236"/><path d="M343 46H592"/><circle cx="420" cy="19" r="6"/><circle cx="440" cy="19" r="6"/><circle cx="420" cy="36" r="6"/><circle cx="440" cy="36" r="6"/><rect x="478" y="16" width="40" height="22" rx="4"/><circle cx="430" cy="146" r="28"/><path d="M416 110a16 16 0 0 1 28 0M416 182a16 16 0 0 0 28 0M394 132a16 16 0 0 0 0 28M466 132a16 16 0 0 1 0 28"/><rect x="349" y="290" width="104" height="92" rx="4"/><rect x="355" y="297" width="22" height="35" rx="5"/><rect x="355" y="340" width="22" height="35" rx="5"/><path d="M390 290V382"/><path d="M554 350H592M554 350V392"/><path d="M8 284H56V388"/><rect x="18" y="316" width="26" height="40" rx="3"/><path d="M36 316V356"/><path d="M72 322a16 16 0 0 1 0 28"/><path d="M250 243V293A50 50 0 0 0 300 243"/></g>
+<path class="wall" d="M220 4H596V396H520M430 396H4V356M4 290V166M4 86V4H90"/><path class="wall thin" d="M4 240H250M300 240H494M548 240H596M340 4V54M340 196V396"/>
+<path class="win" d="M90 1H220M90 7H220M430 393H520M430 399H520M1 86V166M7 86V166M1 290V356M7 290V356"/>
+<text class="r" x="24" y="40">Living Room</text>
+<text class="r" x="360" y="74">Kitchen</text>
+<text class="r" x="360" y="272">Bedroom</text>
+<text class="r" x="24" y="272">Your computer</text>
+<path class="move" d="M566 48C566 130 521 150 521 232C521 290 528 345 550 367"/><path class="acc" d="M561 373l-15.500-3.500 9-9z"/>
+<circle class="acc" cx="172" cy="217" r="10"/><circle class="acc" cx="566" cy="27" r="10"/><circle class="idle" cx="574" cy="371" r="9"/>
+<path class="lead" d="M580 27H632"/>
+<path class="lead" d="M527 196H632"/>
+<path class="lead" d="M587 371H632"/>
+<circle class="ink" cx="527" cy="196" r="2.500"/>
+<text class="m" x="642" y="32">set_rooms</text>
+<text class="g" x="642" y="52">Play in several rooms, in sync</text>
+<text class="m" x="642" y="201">switch_output</text>
+<text class="g" x="642" y="221">Move to a room or the computer</text>
+<text class="m" x="642" y="366">list_rooms</text>
+<text class="g" x="642" y="386">Find your Sonos speakers</text>
+<text class="m" x="112" y="334">set_speed</text>
+<text class="g" x="112" y="354">0.5x to 3x, computer only</text>
+<text class="r" x="0" y="462">Security Now<tspan class="g" dx="12">Living Room and Kitchen</tspan></text>
+<text class="m" x="880" y="462" text-anchor="end">get_playback</text>
+<path class="bar" d="M2 488H878"/><path class="bar on" d="M2 488H173"/><circle class="acc" cx="173" cy="488" r="7"/>
+<text class="g" x="0" y="516">23:17</text>
+<text class="m" x="173" y="516" text-anchor="middle">seek</text>
+<text class="g" x="880" y="516" text-anchor="end">1:58:40</text>
+<path class="ink" transform="translate(0 0)" d="M1 547v16l13-8z"/>
+<text class="m" x="26" y="560">play_episode</text>
+<path class="ink" transform="translate(220 0)" d="M1 547h4v16h-4zM9 547h4v16h-4z"/>
+<text class="m" x="246" y="560">pause_output</text>
+<path class="ink" transform="translate(440 0)" d="M0 547h3v16h-3zM6 547v16l11-8z"/>
+<text class="m" x="466" y="560">resume_output</text>
+<path class="ink" transform="translate(660 0)" d="M0 551h4l6-5v18l-6-5h-4z"/>
+<text class="m" x="686" y="560">set_volume</text>
+<path class="ink-l" d="M674 550q4 5 0 10"/>
+<path class="rule" d="M0 596H880"/>
+<text class="r" x="0" y="630">Your Snipd library</text>
+<text class="m" x="0" y="658">sync_library</text>
+<text class="g" x="0" y="678">Import from Snipd and RSS</text>
+<text class="m" x="220" y="658">list_shows</text>
+<text class="g" x="220" y="678">Podcasts you follow</text>
+<text class="m" x="440" y="658">browse_episodes</text>
+<text class="g" x="440" y="678">Queue, favorites or a show</text>
+<text class="m" x="660" y="658">search_episodes</text>
+<text class="g" x="660" y="678">By title or podcast</text>
+</svg>
