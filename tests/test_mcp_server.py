@@ -17,12 +17,12 @@ from sonosify import SonosController, SpeakerClient
 from sonosify.models import PositionInfo, SpeakerInfo, TransportInfo
 from sonosify.topology import SonosSystem
 
-from snipcast.catalog import Catalog, Folder, Snapshot
 from snipcast.config import Config
-from snipcast.features.library.presentation import router
-from snipcast.models import Audio, Episode
+from snipcast.features.library.application.service import LibrarySync
+from snipcast.features.library.domain import Episode, Folder, Snapshot
+from snipcast.features.library.domain.models import Audio
 from snipcast.server import create_app
-from snipcast.sync import sync_library
+from snipcast.storage.catalog import Catalog
 
 
 @asynccontextmanager
@@ -130,8 +130,8 @@ async def test_sync_tool_reports_missing_audio(
     silent = Episode(id="silent", title="Silent", show_id="lab", show_title="The Lab")
     audio = Audio(url="https://lab.example/pilot.mp3", mime_type="audio/mpeg")
     ready = copy.replace(silent, id="ready", audio=audio)
-    imported = AsyncMock(spec=sync_library, return_value=[silent, ready])
-    monkeypatch.setattr(router, "sync_library", imported)
+    imported = AsyncMock(spec=LibrarySync.sync_library, return_value=[silent, ready])
+    monkeypatch.setattr(LibrarySync, "sync_library", imported)
     app = create_app(Config(data_dir=tmp_path, refresh_minutes=0))
     async with connect(app, Snapshot()) as client:
         result = await client.call_tool("snipcast_sync_library", {})

@@ -10,7 +10,7 @@ from pydantic_settings import (
     TomlConfigSettingsSource,
 )
 
-from .models import Identifier
+from .features.library.domain import Identifier
 
 
 class Config(Settings):

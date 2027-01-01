@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class EpisodeSummary(BaseModel):
@@ -33,3 +33,8 @@ class ShowSummary(BaseModel):
 class ShowPage(BaseModel):
     total: int
     shows: list[ShowSummary]
+
+
+class BrowseRange(BaseModel):
+    index: int = Field(ge=0, le=2**31 - 1)
+    count: int = Field(ge=0, le=2**31 - 1)

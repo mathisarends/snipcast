@@ -4,14 +4,10 @@ from fastapi import Request, Response
 from fastapi_canon import CanonResponse, Inject, Router
 from pydantic import Field, NonNegativeInt, StringConstraints
 
-from snipcast import smapi
-from snipcast.catalog import Catalog, Folder, Item
-from snipcast.config import Config
-from snipcast.models import Episode
-from snipcast.sync import sync_library
-
-from . import errors
-from .schemas import (
+from snipcast.features.library.application.service import LibrarySync
+from snipcast.features.library.domain import Episode, Folder, Item
+from snipcast.features.library.presentation import errors, smapi
+from snipcast.features.library.presentation.schemas import (
     EpisodePage,
     EpisodeSummary,
     MissingAudio,
@@ -19,6 +15,7 @@ from .schemas import (
     ShowSummary,
     SyncResult,
 )
+from snipcast.storage.catalog import Catalog
 
 router = Router(namespace="snipcast")
 mcp = router.mcp
@@ -95,10 +92,8 @@ async def list_shows(
         "URL under [feeds] in snipcast.toml, with show_id as the key."
     ),
 )
-async def import_library(
-    catalog: Inject[Catalog], config: Inject[Config]
-) -> SyncResult:
-    episodes = await sync_library(catalog, config)
+async def import_library(sync: Inject[LibrarySync]) -> SyncResult:
+    episodes = await sync.sync_library()
     missing = [episode for episode in episodes if episode.audio is None]
     shows = {episode.show_id: episode.show_title for episode in missing}
     missing_audio = [

@@ -15,14 +15,19 @@ from sonosify import (
     TransportState,
 )
 
-from .models import (
+from snipcast.features.playback.application.ports import RoomGroups
+from snipcast.features.playback.domain.errors import (
     PlaybackError,
+    SonosUnavailableError,
+)
+from snipcast.features.playback.domain.models import (
     PlaybackSession,
     PlaybackState,
     PlaybackStatus,
     Room,
-    SonosUnavailableError,
+    require_audio_url,
 )
+
 from .sonos import SonosOutput
 
 _STATE_TIMEOUT_SECONDS = 5
@@ -45,7 +50,7 @@ class _GroupResult(NamedTuple):
     status: PlaybackStatus
 
 
-class Groups:
+class Groups(RoomGroups):
     def __init__(self, controller: SonosController, system: SonosSystem) -> None:
         self._controller = controller
         self._system = system
@@ -80,7 +85,7 @@ class Groups:
                     return await self.status(session)
                 await asyncio.sleep(_POLL_SECONDS)
 
-    async def set_outputs(
+    async def regroup(
         self, session: PlaybackSession, names: list[str], occupied: set[str]
     ) -> _GroupResult:
         current = await self.status(session)
@@ -92,7 +97,7 @@ class Groups:
         additions = [room for room in desired if room not in members]
         for room in additions:
             await self._check_available(
-                room, session.episode.require_audio_url(), occupied
+                room, require_audio_url(session.episode), occupied
             )
         if leader not in desired:
             if current.state != PlaybackState.PLAYING:
@@ -130,7 +135,7 @@ class Groups:
             case _:
                 raise PlaybackError("This episode is no longer playing or paused.")
         url, position = await output.position()
-        if url != session.episode.require_audio_url():
+        if url != require_audio_url(session.episode):
             raise PlaybackError("The source has changed to another track.")
         names = [room.room_name for room in self._members(leader)]
         return PlaybackStatus(
@@ -158,7 +163,7 @@ class Groups:
         origin = await self._output(leader)
         destination = await self._output(target)
         source = await self._playing(session)
-        url = session.episode.require_audio_url()
+        url = require_audio_url(session.episode)
         moved = PlaybackSession(session.id, destination.identity, session.episode)
         try:
             await destination.play(url, source.episode, source.position_ms)

@@ -6,10 +6,11 @@ import httpx
 import pytest
 from pydantic import AnyHttpUrl
 
-from snipcast.catalog import Catalog, Folder, Snapshot
 from snipcast.config import Config
-from snipcast.models import Episode, PlayedItem
-from snipcast.sync import rss_snapshot
+from snipcast.features.library.domain import Episode, Folder, Snapshot
+from snipcast.features.library.infrastructure.sources import rss_snapshot
+from snipcast.features.playback.domain import PlayedItem
+from snipcast.storage.catalog import Catalog
 
 
 async def test_existing_outputs_keep_their_session_after_upgrade(tmp_path: Path):

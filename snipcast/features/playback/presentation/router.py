@@ -4,11 +4,15 @@ from fastapi import Request
 from fastapi_canon import Inject, Router
 from pydantic import Field, NonNegativeInt, StringConstraints
 
-from snipcast.catalog import Catalog
 from snipcast.config import Config
-from snipcast.groups import open_groups
-from snipcast.models import PlaybackStatus, PlayerStatus, Room
-from snipcast.playback import PlaybackService, select_output
+from snipcast.features.playback.application.ports import PlaybackAdapters
+from snipcast.features.playback.application.service import (
+    PlaybackService,
+    discover_rooms,
+    select_output,
+)
+from snipcast.features.playback.domain.models import PlaybackStatus, PlayerStatus, Room
+from snipcast.storage.catalog import Catalog
 
 from . import errors
 from .schemas import (
@@ -32,9 +36,8 @@ type Speed = Annotated[float, Field(ge=0.5, le=3)]
 
 
 @router.get("/speakers", operation_id="speakers", raises=[errors.SONOS_UNAVAILABLE])
-async def speakers() -> list[Room]:
-    async with open_groups() as groups:
-        return groups.rooms()
+async def speakers(adapters: Inject[PlaybackAdapters]) -> list[Room]:
+    return await discover_rooms(adapters)
 
 
 @router.get(
@@ -84,9 +87,8 @@ async def time_played(
     raises=[errors.SONOS_UNAVAILABLE],
     description="Discover the names of visible Sonos rooms on the local network.",
 )
-async def list_rooms() -> list[str]:
-    async with open_groups() as groups:
-        return [room.name for room in groups.rooms()]
+async def list_rooms(adapters: Inject[PlaybackAdapters]) -> list[str]:
+    return [room.name for room in await discover_rooms(adapters)]
 
 
 @mcp.tool(

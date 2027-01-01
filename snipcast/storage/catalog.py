@@ -7,42 +7,13 @@ from pathlib import Path
 from typing import NamedTuple, Self
 
 import aiosqlite
-from pydantic import AnyHttpUrl, BaseModel, Field
 
-from .models import Episode, PlaybackSession, PlayedItem
+from snipcast.features.library.domain import Episode, Folder, Item, Snapshot
+from snipcast.features.playback.domain import PlaybackSession, PlayedItem
 
 
 class UnknownItemError(KeyError):
     pass
-
-
-class Folder(BaseModel):
-    id: str
-    title: str
-    podcast: bool = False
-    image: AnyHttpUrl | None = None
-    summary: str = ""
-
-
-type Item = Folder | Episode
-
-
-class Snapshot(BaseModel):
-    folders: dict[str, Folder] = Field(default_factory=dict)
-    episodes: dict[str, Episode] = Field(default_factory=dict)
-    members: dict[str, list[str]] = Field(default_factory=dict)
-
-    def folder(self, folder: Folder, parent: str | None = None) -> None:
-        self.folders[folder.id] = folder
-        if parent is not None:
-            self.members.setdefault(parent, []).append(folder.id)
-
-    def tracks(self, parent: str, episodes: Iterable[Episode]) -> None:
-        members = self.members.setdefault(parent, [])
-        for episode in episodes:
-            key = f"ep:{episode.id}"
-            self.episodes.setdefault(key, episode)
-            members.append(key)
 
 
 class Catalog:
@@ -54,7 +25,7 @@ class Catalog:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         catalog = cls(directory / "catalog.sqlite3")
         async with catalog.connect() as db:
-            schema = files("snipcast").joinpath("catalog.sql")
+            schema = files("snipcast.storage").joinpath("catalog.sql")
             await db.executescript(schema.read_text(encoding="utf-8"))
             columns = await db.execute_fetchall("PRAGMA table_info(output_episodes)")
             if not any(column["name"] == "session_id" for column in columns):

@@ -1,24 +1,22 @@
 import asyncio
-import copy
-import logging
 from collections import defaultdict
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from time import monotonic
 from xml.etree.ElementTree import ParseError
 
 import httpx
 import httpx2
-from filelock import FileLock, Timeout
 from mcp import MCPError
 from pydantic import AnyHttpUrl, BaseModel
 
-from .auth import Credentials, session
-from .catalog import Catalog, Folder, Snapshot
-from .config import Config
-from .feeds import fetch_feed, match_episode
-from .models import Episode, Show, SignInRequiredError, SyncError
-from .snipd import Snipd
+from snipcast.config import Config
+from snipcast.features.library.domain.errors import SyncError
+from snipcast.features.library.domain.models import Episode, Folder, Show, Snapshot
 
-logger = logging.getLogger(__name__)
+from .auth import Credentials, session
+from .feeds import fetch_feed, match_episode
+from .snipd import Snipd
 
 _SYNC_FAILURES = (
     ValueError,
@@ -71,27 +69,6 @@ class FeedDirectory:
         return urls.pop() if len(urls) == 1 else None
 
 
-async def try_refresh(catalog: Catalog, config: Config) -> None:
-    try:
-        if config.feeds or await Credentials(config.data_dir).get_tokens():
-            await sync_library(catalog, config)
-    except SignInRequiredError:
-        logger.warning("The Snipd sign-in has expired. Open /login to renew it.")
-    except SyncError as exc:
-        logger.warning("Library sync failed: %s", exc)
-    except Exception as exc:
-        logger.warning("Library sync failed (%s).", type(exc).__name__)
-
-
-async def sync_library(catalog: Catalog, config: Config) -> list[Episode]:
-    try:
-        return await _refresh(catalog, config)
-    except Timeout:
-        raise SyncError("Another sync or sign-in is still running.") from None
-    except _SYNC_FAILURES as exc:
-        raise SyncError(_describe(exc)) from exc
-
-
 def _describe(exc: Exception) -> str:
     match exc:
         case ExceptionGroup():
@@ -102,30 +79,36 @@ def _describe(exc: Exception) -> str:
             return str(exc) or type(exc).__name__
 
 
-async def _refresh(catalog: Catalog, config: Config) -> list[Episode]:
-    signed_in = await Credentials(config.data_dir).get_tokens() is not None
-    if not signed_in and not config.feeds:
-        raise SignInRequiredError
-    library, feeds = Snapshot(), Snapshot()
-    with FileLock(config.data_dir / "snipd.lock", timeout=0):
-        async with httpx.AsyncClient(
-            timeout=30, headers={"User-Agent": "Snipcast/0.1 (podcast RSS reader)"}
-        ) as http:
-            if signed_in:
-                async with session(config.data_dir) as client:
-                    snipd = await Snipd.connect(client)
-                    library = await snipd_snapshot(snipd, http, config)
-                await catalog.replace("snipd", library)
-            unmapped = {
-                show_id: url
-                for show_id, url in config.feeds.items()
-                if f"show:{show_id}" not in library.folders
-            }
-            if unmapped:
-                standalone = copy.replace(config, feeds=unmapped)
-                feeds = await rss_snapshot(http, standalone)
-            await catalog.replace("rss", feeds)
-    return [*library.episodes.values(), *feeds.episodes.values()]
+class SourceSnapshots:
+    def __init__(self, config: Config, http: httpx.AsyncClient) -> None:
+        self._config = config
+        self._http = http
+
+    async def snipd(self) -> Snapshot:
+        async with session(self._config.data_dir) as client:
+            snipd = await Snipd.connect(client)
+            return await snipd_snapshot(snipd, self._http, self._config)
+
+    async def rss(self, config: Config) -> Snapshot:
+        return await rss_snapshot(self._http, config)
+
+
+class Sources:
+    def __init__(self, config: Config) -> None:
+        self._config = config
+
+    async def signed_in(self) -> bool:
+        return await Credentials(self._config.data_dir).get_tokens() is not None
+
+    @asynccontextmanager
+    async def open(self) -> AsyncGenerator[SourceSnapshots]:
+        try:
+            async with httpx.AsyncClient(
+                timeout=30, headers={"User-Agent": "Snipcast/0.1 (podcast RSS reader)"}
+            ) as http:
+                yield SourceSnapshots(self._config, http)
+        except _SYNC_FAILURES as exc:
+            raise SyncError(_describe(exc)) from exc
 
 
 async def snipd_snapshot(

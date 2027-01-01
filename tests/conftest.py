@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from snipcast import playback
-from snipcast.local import LocalOutput
-from snipcast.models import PlayerNotRunningError
+from snipcast.features.playback.domain.errors import PlayerNotRunningError
+from snipcast.features.playback.infrastructure import outputs
+from snipcast.features.playback.infrastructure.local import LocalOutput
 
 
 class Mpv:
@@ -78,7 +78,7 @@ def mpv(monkeypatch: pytest.MonkeyPatch) -> Mpv:
             player.start()
         yield player.connect()
 
-    monkeypatch.setattr(playback, "open_local_output", open_local)
+    monkeypatch.setattr(outputs, "open_local_output", open_local)
     return player
 
 
@@ -94,5 +94,5 @@ def local_player(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
         assert directory == tmp_path
         yield local
 
-    monkeypatch.setattr(playback, "open_local_output", open_local)
+    monkeypatch.setattr(outputs, "open_local_output", open_local)
     return local

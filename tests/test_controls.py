@@ -3,16 +3,16 @@ from pathlib import Path
 import pytest
 from conftest import Mpv
 
-from snipcast.catalog import Catalog, Snapshot
-from snipcast.models import (
-    Audio,
-    Episode,
+from snipcast.features.library.domain import Episode, Snapshot
+from snipcast.features.library.domain.models import Audio
+from snipcast.features.playback.application.service import PlaybackService
+from snipcast.features.playback.domain.errors import (
     PlaybackError,
     PlayerNotRunningError,
-    PlayerState,
-    PlayerStatus,
 )
-from snipcast.playback import PlaybackService
+from snipcast.features.playback.domain.models import PlayerState, PlayerStatus
+from snipcast.features.playback.infrastructure.outputs import Outputs
+from snipcast.storage.catalog import Catalog
 
 OTHER_URL = "https://example.org/other.mp3"
 
@@ -36,7 +36,7 @@ async def catalog(tmp_path: Path) -> Catalog:
 
 @pytest.fixture
 async def playback(catalog: Catalog, mpv: Mpv) -> PlaybackService:
-    service = PlaybackService(catalog, default_speed=1.25)
+    service = PlaybackService(catalog, Outputs(), default_speed=1.25)
     await service.play("ep:pilot", "local")
     return service
 
@@ -178,5 +178,5 @@ async def test_resume_without_an_earlier_episode_starts_no_player(
     catalog: Catalog, mpv: Mpv
 ):
     with pytest.raises(PlayerNotRunningError, match="No local"):
-        await PlaybackService(catalog).resume("local")
+        await PlaybackService(catalog, Outputs()).resume("local")
     assert not mpv.running

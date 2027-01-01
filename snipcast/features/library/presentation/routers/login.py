@@ -3,13 +3,10 @@ from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi_canon import Inject, Router
 from starlette.background import BackgroundTask
 
-from snipcast.auth import SignIn
-from snipcast.catalog import Catalog
-from snipcast.config import Config
-from snipcast.models import SignInError
-from snipcast.sync import try_refresh
-
-from . import errors
+from snipcast.features.library.application.ports import SignInFlow
+from snipcast.features.library.application.service import LibrarySync
+from snipcast.features.library.domain.errors import SignInError
+from snipcast.features.library.presentation import errors
 
 router = Router(namespace="snipcast", raises=[errors.SIGN_IN_FAILED])
 
@@ -21,7 +18,7 @@ router = Router(namespace="snipcast", raises=[errors.SIGN_IN_FAILED])
     response_model=None,
     response_class=RedirectResponse,
 )
-async def login(request: Request, sign_in: Inject[SignIn]) -> RedirectResponse:
+async def login(request: Request, sign_in: Inject[SignInFlow]) -> RedirectResponse:
     if request.url.hostname not in {"127.0.0.1", "localhost"}:
         raise SignInError(
             "Open /login through 127.0.0.1 on the computer that runs Snipcast."
@@ -39,9 +36,8 @@ async def login(request: Request, sign_in: Inject[SignIn]) -> RedirectResponse:
     response_class=PlainTextResponse,
 )
 async def finish_login(
-    sign_in: Inject[SignIn],
-    catalog: Inject[Catalog],
-    config: Inject[Config],
+    sign_in: Inject[SignInFlow],
+    sync: Inject[LibrarySync],
     *,
     state: str,
     code: str | None = None,
@@ -50,5 +46,5 @@ async def finish_login(
     await sign_in.finish(state, code, iss)
     return PlainTextResponse(
         "Snipd is connected. Snipcast is importing your library. You can close this tab.",
-        background=BackgroundTask(try_refresh, catalog, config),
+        background=BackgroundTask(sync.try_refresh),
     )

@@ -4,20 +4,16 @@ from xml.etree import ElementTree as ET
 
 from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import fromstring
-from pydantic import BaseModel, Field
 
-from .catalog import Catalog, Folder, Item
-from .models import Episode
+from snipcast.features.library.domain import Episode, Folder, Item
+from snipcast.storage.catalog import Catalog
+
+from .schemas import BrowseRange
 
 SOAP = "http://schemas.xmlsoap.org/soap/envelope/"
 SONOS = "http://www.sonos.com/Services/1.1"
 ET.register_namespace("s", SOAP)
 ET.register_namespace("ns", SONOS)
-
-
-class BrowseRange(BaseModel):
-    index: int = Field(ge=0, le=2**31 - 1)
-    count: int = Field(ge=0, le=2**31 - 1)
 
 
 async def _dispatch(

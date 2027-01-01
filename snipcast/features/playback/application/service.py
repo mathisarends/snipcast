@@ -1,45 +1,34 @@
 import copy
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import NamedTuple, Protocol
+from typing import NamedTuple
 
 from filelock import AsyncFileLock
 
-from .catalog import Catalog
-from .groups import Groups, open_groups
-from .local import open_local_output
-from .models import (
-    Episode,
+from snipcast.features.library.domain import Episode
+from snipcast.features.playback.domain.errors import (
     PlaybackError,
+    PlayerNotRunningError,
+    UnknownSessionError,
+)
+from snipcast.features.playback.domain.models import (
     PlaybackSession,
     PlaybackState,
     PlaybackStatus,
     PlayedItem,
-    PlayerNotRunningError,
     PlayerState,
     PlayerStatus,
-    UnknownSessionError,
+    Room,
+    require_audio_url,
 )
-from .sonos import open_sonos_output
-from .sonos import play_episode as play_episode
+from snipcast.storage.catalog import Catalog
+
+from .ports import PlaybackAdapters, PlaybackOutput, RoomGroups
 
 
-class PlaybackOutput(Protocol):
-    identity: str
-
-    async def play(
-        self, url: str, title: str, offset_ms: int, *, speed: float = 1.0
-    ) -> None: ...
-    async def position(self) -> tuple[str, int]: ...
-    async def state(self) -> PlayerState: ...
-    async def duration(self) -> int | None: ...
-    async def pause(self) -> None: ...
-    async def resume(self) -> None: ...
-    async def seek(self, offset_ms: int) -> None: ...
-    async def speed(self) -> float: ...
-    async def set_speed(self, speed: float) -> None: ...
-    async def volume(self) -> int: ...
-    async def set_volume(self, level: int) -> None: ...
+async def discover_rooms(adapters: PlaybackAdapters) -> list[Room]:
+    async with adapters.discover_groups() as groups:
+        return groups.rooms()
 
 
 def select_output(output: str | None, room: str | None, default: str | None) -> str:
@@ -61,8 +50,15 @@ class _CurrentTrack(NamedTuple):
 
 
 class PlaybackService:
-    def __init__(self, catalog: Catalog, *, default_speed: float = 1.0):
+    def __init__(
+        self,
+        catalog: Catalog,
+        adapters: PlaybackAdapters,
+        *,
+        default_speed: float = 1.0,
+    ) -> None:
         self._catalog = catalog
+        self._adapters = adapters
         self._default_speed = default_speed
         self.directory = catalog.path.parent
         self._lock = AsyncFileLock(self.directory / "playback.lock", timeout=45)
@@ -72,13 +68,15 @@ class PlaybackService:
         self, target: str, *, launch: bool = False
     ) -> AsyncGenerator[PlaybackOutput]:
         if target == "local":
-            async with open_local_output(self.directory, launch=launch) as local:
+            async with self._adapters.open_local(
+                self.directory, launch=launch
+            ) as local:
                 yield local
             return
         kind, _, name = target.partition(":")
         if kind not in {"sonos", "sonos-ip"} or not name.strip():
             raise PlaybackError("Choose local, sonos:NAME or sonos-ip:ADDRESS.")
-        async with open_sonos_output(kind, name.strip()) as sonos:
+        async with self._adapters.open_sonos(kind, name.strip()) as sonos:
             yield sonos
 
     async def play(
@@ -91,7 +89,7 @@ class PlaybackService:
     ) -> str:
         async with self._lock:
             episode = await self._episode(episode_id)
-            url = episode.require_audio_url()
+            url = require_audio_url(episode)
             offset = 0 if from_start else episode.resume_ms
             if speed is None:
                 speed = self._speed_for(target)
@@ -112,7 +110,7 @@ class PlaybackService:
                 session = await self._session(output)
                 episode = await self._episode(f"ep:{session.episode.id}")
                 await output.play(
-                    episode.require_audio_url(),
+                    require_audio_url(episode),
                     episode.title,
                     episode.resume_ms,
                     speed=self._speed_for(target),
@@ -190,7 +188,7 @@ class PlaybackService:
             sonos = [s for s in sessions if s.output.startswith("sonos:")]
             if not sonos:
                 return []
-            async with open_groups() as groups:
+            async with self._adapters.discover_groups() as groups:
                 return await _active(groups, sonos)
 
     async def set_outputs(self, session_id: str, outputs: list[str]) -> PlaybackStatus:
@@ -198,8 +196,8 @@ class PlaybackService:
             sessions = await self._catalog.sessions()
             session = _sonos_session(sessions, session_id)
             occupied = {s.output for s in sessions}
-            async with open_groups() as groups:
-                target, status = await groups.set_outputs(session, outputs, occupied)
+            async with self._adapters.discover_groups() as groups:
+                target, status = await groups.regroup(session, outputs, occupied)
             return await self._regrouped(session, target, status)
 
     async def set_rooms(
@@ -209,18 +207,18 @@ class PlaybackService:
             sessions = await self._catalog.sessions()
             sonos = [s for s in sessions if s.output.startswith("sonos:")]
             occupied = {s.output for s in sessions}
-            async with open_groups() as groups:
+            async with self._adapters.discover_groups() as groups:
                 active = await _active(groups, sonos)
                 chosen = _choose_group(active, playing_in)
                 session = {s.id: s for s in sonos}[chosen.id]
-                target, status = await groups.set_outputs(session, rooms, occupied)
+                target, status = await groups.regroup(session, rooms, occupied)
             return await self._regrouped(session, target, status)
 
     async def set_state(self, session_id: str, state: PlaybackState) -> PlaybackStatus:
         async with self._lock:
             sessions = await self._catalog.sessions()
             session = _sonos_session(sessions, session_id)
-            async with open_groups() as groups:
+            async with self._adapters.discover_groups() as groups:
                 status = await groups.set_state(session, state)
             await self._save(session.episode, status.position_ms)
             return status
@@ -260,7 +258,7 @@ class PlaybackService:
     async def _current(self, output: PlaybackOutput) -> _CurrentTrack:
         session = await self._session(output)
         url, position = await output.position()
-        if url != session.episode.require_audio_url():
+        if url != require_audio_url(session.episode):
             raise PlaybackError("The source has changed to another track.")
         return _CurrentTrack(session, url, position)
 
@@ -301,7 +299,7 @@ def _sonos_session(sessions: list[PlaybackSession], session_id: str) -> Playback
 
 
 async def _active(
-    groups: Groups, sessions: list[PlaybackSession]
+    groups: RoomGroups, sessions: list[PlaybackSession]
 ) -> list[PlaybackStatus]:
     active = []
     for session in sessions:

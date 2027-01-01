@@ -15,7 +15,7 @@ from pydantic import (
     NonNegativeInt,
 )
 
-from .models import Audio, Episode, Identifier, Show
+from snipcast.features.library.domain.models import Audio, Episode, Identifier, Show
 
 
 class RemoteEpisode(BaseModel):
