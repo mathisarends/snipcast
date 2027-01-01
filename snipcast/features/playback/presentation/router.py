@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import Request
 from fastapi_canon import Inject, Router
-from pydantic import Field, NonNegativeInt
+from pydantic import Field, NonNegativeInt, StringConstraints
 
 from snipcast.catalog import Catalog
 from snipcast.config import Config
@@ -25,6 +25,7 @@ router = Router(namespace="snipcast")
 
 
 type OutputName = Annotated[str, Field(pattern=r"^(local|sonos:.+|sonos-ip:.+)$")]
+type RoomName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 type Speed = Annotated[float, Field(ge=0.5, le=3)]
 
 
@@ -92,7 +93,8 @@ async def list_rooms() -> list[str]:
         "Choose a Sonos room or an output: local on the server, sonos:NAME or\n"
         "sonos-ip:ADDRESS.\n"
         "Omit both to use the configured default_output.\n"
-        "Only local plays at a speed other than 1."
+        "Only local plays at a speed other than 1.\n"
+        "For several rooms, start in one and then call set_rooms."
     ),
 )
 async def start_episode(
@@ -214,6 +216,25 @@ async def switch_output(
 ) -> str:
     title = await playback.switch(source, destination)
     return f"Playing {title} on {destination}."
+
+
+@router.mcp.tool(
+    raises=[playback_failed, sonos_unavailable],
+    description=(
+        "Play the current Sonos episode in exactly these rooms, in sync.\n\n"
+        "Pass the full set of room names from list_rooms. Rooms left out stop playing.\n"
+        "Added rooms must be idle and ungrouped. If several episodes are active, set\n"
+        "playing_in to a room that plays the one to change. An episode on local has to\n"
+        "move to a room with switch_output first."
+    ),
+)
+async def set_rooms(
+    playback: Inject[PlaybackService],
+    rooms: Annotated[list[RoomName], Field(min_length=1)],
+    *,
+    playing_in: RoomName | None = None,
+) -> PlaybackStatus:
+    return await playback.set_rooms(rooms, playing_in=playing_in)
 
 
 @router.mcp.tool(

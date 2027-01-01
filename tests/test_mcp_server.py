@@ -188,6 +188,7 @@ async def test_voice_tools_over_http(
             "snipcast_search_episodes",
             "snipcast_seek",
             "snipcast_sync_library",
+            "snipcast_set_rooms",
             "snipcast_set_speed",
             "snipcast_set_volume",
             "snipcast_switch_output",
@@ -255,3 +256,9 @@ async def test_voice_tools_over_http(
         local_player.play.assert_awaited_with(
             "https://lab.example/pilot.mp3", "Pilot", 52000, speed=1.0
         )
+        local_only = await client.call_tool(
+            "snipcast_set_rooms", {"rooms": ["Kitchen"]}
+        )
+        error = problem(local_only)
+        assert error["code"] == "playback_failed"
+        assert error["detail"].startswith("Start an episode in a Sonos room")
